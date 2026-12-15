@@ -160,6 +160,8 @@ Put them in `.env` (not committed) or in the environment.
 | `QR_CHROMIUM` | found automatically | browser for previews and export |
 | `QR_GPU` | 1 | `0` turns off GPU capture (slower, works everywhere) |
 | `QR_CAPTURE_PAGES` | 2 | pages capturing frames in parallel |
+| `QR_NICE` | 10 | export runs at low CPU priority so the computer stays responsive; `0` turns it off |
+| `QR_X264_PRESET` | `veryfast` | x264 speed for export; `medium` makes slightly smaller files with ~2.6× more CPU |
 | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | none | optional free keys; without them photos come from Openverse (CC0 and public domain) |
 
 ## Project layout

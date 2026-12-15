@@ -1,8 +1,9 @@
 // Headless export: steps the render page (the same renderer as the editor preview) frame by frame
 // in Chromium, pipes JPEG frames to FFmpeg with the audio chain, then writes the post kit
 // (cover.jpg + caption.txt).
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { setPriority } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { checkReel } from '../shared/reel.js';
@@ -14,6 +15,55 @@ import { loadReel, projectDir } from './reels.mjs';
 
 
 const CAPTURE_PAGES = Number(process.env.QR_CAPTURE_PAGES ?? 2);
+// veryfast at CRF 18 matches medium at CRF 20 (SSIM 20.1 vs 20.3 dB on a grainy reel) with ~2.6×
+// less CPU and a ~5% bigger file.
+const X264_PRESET = process.env.QR_X264_PRESET || 'veryfast';
+// Export runs at low priority (nice 10) so the computer stays responsive; 0 turns this off.
+const NICE = Math.max(0, Math.min(19, Number(process.env.QR_NICE ?? 10) || 0));
+
+/**
+ * Lowers the CPU priority of the export's processes. Only lowers: an unprivileged process cannot
+ * raise it back, so stills after an export also run at low priority (harmless: they are short).
+ * @param {number[]} pids
+ */
+function lowerPriority(pids) {
+	if (!NICE) return;
+	for (const pid of pids) {
+		try {
+			setPriority(pid, NICE);
+		} catch {
+			// Gone already, or not ours: ignore.
+		}
+	}
+}
+
+/**
+ * The headless Chromium that Playwright started from this process, with all its helper processes
+ * (GPU, renderers, zygote). Matched by Playwright's --remote-debugging-pipe flag so a browser the
+ * app opened for the person is never included. Empty where `ps` is missing (Windows).
+ * @returns {number[]}
+ */
+function chromiumProcesses() {
+	const r = spawnSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,args='], { encoding: 'utf8' });
+	if (r.status !== 0) return [];
+	/** @type {Map<number, number[]>} */
+	const children = new Map();
+	/** @type {number[]} */
+	const roots = [];
+	for (const line of r.stdout.split('\n')) {
+		const m = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/);
+		if (!m) continue;
+		const [pid, ppid] = [Number(m[1]), Number(m[2])];
+		children.set(ppid, [...(children.get(ppid) ?? []), pid]);
+		if (ppid === process.pid && m[3].includes('--remote-debugging-pipe')) roots.push(pid);
+	}
+	const all = [];
+	for (let pid = roots.pop(); pid !== undefined; pid = roots.pop()) {
+		all.push(pid);
+		roots.push(...(children.get(pid) ?? []));
+	}
+	return all;
+}
 
 /** @type {import('playwright-core').Browser | null} */
 let browser = null;
@@ -132,7 +182,7 @@ export async function renderReel(baseUrl, id, options = {}) {
 			'-filter_complex', audio.filter,
 			'-map', '0:v', '-map', `[${audio.label}]`,
 			// CRF 20 with a 12 Mbit/s cap: grain alone would push it past 25 Mbit/s.
-			'-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p',
+			'-c:v', 'libx264', '-preset', X264_PRESET, '-crf', '18', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p',
 			'-g', String(fps * 2), '-r', String(fps),
 			'-c:a', 'aac', '-b:a', '192k',
 			'-movflags', '+faststart',
@@ -141,6 +191,8 @@ export async function renderReel(baseUrl, id, options = {}) {
 		],
 		{ stdio: ['pipe', 'ignore', 'pipe'] }
 	);
+	// After the pages are open, so their renderer processes exist; later ones inherit it.
+	lowerPriority([...(ffmpeg.pid ? [ffmpeg.pid] : []), ...chromiumProcesses()]);
 	let stderr = '';
 	ffmpeg.stderr.on('data', (c) => (stderr = (stderr + c).slice(-4000)));
 	const done = new Promise((res, rej) => {
