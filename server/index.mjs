@@ -1,5 +1,6 @@
 // Quran Reels local server (single process, 127.0.0.1): editor UI, render page, project API,
 // media files and the render queue. `--dev` serves the UI through Vite with hot reload.
+import './env.mjs';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';

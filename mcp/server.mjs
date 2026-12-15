@@ -3,6 +3,7 @@
 // backgrounds, clip planning) run in-process; reel tools talk to the local app server
 // (http://127.0.0.1:5177), which it starts if needed, so the editor and the agent share one
 // reel.json per project.
+import '../server/env.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';

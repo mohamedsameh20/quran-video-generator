@@ -1,124 +1,226 @@
-# Handoff: Quran Reels app (new project)
+# Handoff: Quran Reels
 
-Start here in a fresh session. Written 2026-12-15 at the end of the session that decided the switch.
-Also read the memory index (`MEMORY.md`): `qurancaption-web-mode`, `qurancaption-agent-video-goal`,
-`qurancaption-env`, `qurancaption-video-style-feedback`, `qurancaption-full-control`.
+Start here in a new session. Rewritten 2026-12-15 at the end of session 2 (session 1 decided the
+new app; session 2 built it). Also read the memory index (`MEMORY.md`), especially
+`qurancaption-web-mode`, `qurancaption-video-style-feedback` and `reciter-husary`.
 
-## Goal (user's words, condensed)
+## The user's goal (next phase)
 
-Build the app "as if from scratch", reusing QuranCaption's ready parts, with a **new UI**. An AI
-agent makes a **very good first video**; the user then mostly tweaks it: font and size, highlight
-style, add images, light noise on the audio, grain/noise on the images, and so on. It opens on
-**localhost like ComfyUI** (Electron later only if needed), so fonts render in Chromium. Tauri is
-dropped because WebKitGTK renders the Arabic text and the export overlay badly.
+The user's words (Egyptian Arabic, kept as written), then a translation:
 
-Decided by the user: **new folder** (`/mnt/local_disk_3/content/quran-reels`, this folder) and the
-**v1 scope below**. Commit messages in English. No monetization (CC BY-NC code from QuranCaption is
-fine).
+> عايز ازود حاجة تخلي سهل اني اختار انا عايز من انهي اية لانهي اية — يكون الUI/UX مسهل ده جدا
+> وممكن يكون كمان من مصحف انا بختار منه بشكل visually easy. وبرضو نظبط الnoise بحيث يكون فعليا
+> واضح مش بس صوت بنرميه وخلاص. وكمان الhighlight effects والصور وننزل صور كتير ممكن تفيد. ونظبط
+> الfonts. الهدف اني في يوم ما اقوم فاتح اوبنكود في الفولدر الفلاني واقوله شغلي الapp يقوم
+> الbrowser يفتح واقوم فاتح المصحف ومختار القارئ اللي هو الحصري في الغالب واقوم مختار الايات من
+> السورة الفلانية من المصحف كإني فاتح مصحف عادي وأقوله start مثلا — ف يقوم هو بقى يعمل كل ده
+> ويجيب الصور وهكذا والاقي الفيديو جاهز قدامي اعدل فيه.
 
-## Architecture (agreed)
+In English:
+
+1. **Choosing the ayah range must be very easy**, ideally from a **mushaf** they browse visually,
+   picking verses as if reading a normal mushaf.
+2. **Ambient sound that is really there and meaningful**, not "just noise we throw in".
+3. Better **highlight effects**, better **images**, and **download many useful images** (a library).
+4. **Fix the fonts.**
+5. The end-to-end dream: open OpenCode (an AI coding agent) in the folder, say "run the app"; the
+   browser opens; they open the mushaf, pick the reciter (usually **Al-Hussary**), select ayahs of a
+   surah as in a normal mushaf and press **Start**; the app does everything (recitation, timings,
+   images…) and the **video is ready to edit**.
+6. They also asked to think wider about improvements in **sound, text and effects** (ideas below).
+
+## State now (all committed on `main`)
+
+| Commit | What |
+| --- | --- |
+| `0cbc813` | v1: reel.json model, shared renderer, Node server, headless export, Svelte editor, MCP |
+| `a829c42` | phrase look + live re-splitting (`resplitScreens`), default reciter Husary |
+| `9f04b2b` | bundled label font Cormorant Garamond (replaced system Inter) |
+| `b041704` | background search on Openverse without a key (CC0/PD), thumbnails to the agent, soft-image guard |
+
+37 tests pass (`npm test`). `README.md` explains layout and design choices; `docs/agent-workflow.md`
+is the agent's workflow (also sent as MCP instructions).
+
+**Run:** `npm run build && npm start` (prod, serves `dist/`) or `npm run dev` (Vite HMR) →
+http://127.0.0.1:5177. The MCP server (`.mcp.json` → `node mcp/server.mjs`) starts the app server
+itself if it is down. Server code changes need a restart (kill by PID, see gotchas); `ui/` and
+`shared/renderer.js` changes need `npm run build` in prod mode.
+
+**Projects on disk** (`projects/` is gitignored):
+
+| id | content |
+| --- | --- |
+| `sharh-5-8-husary` | **best example**: 94:5–8, Husary, phrase look, 4 Openverse photos (dark forest → dawn sea), exported + validated |
+| `zumar-54-phrase` | 39:54, Husary, phrase look, local test images, exported |
+| `golden-fatiha`, `sharh-5-8` | Alafasy (made before the user chose Husary), pop / cinema-inset looks |
+
+## Architecture (as built)
 
 ```text
-agent (MCP) ──► reel.json ◄── editor UI (browser, localhost)
-                    │
-        render page (same HTML as the preview)
-                    │
-   headless Chromium (Playwright) ──frames──► FFmpeg (+ audio chain) ──► MP4 + cover + caption
+agent (MCP) ──► projects/<id>/reel.json ◄── editor (Svelte 5, http://127.0.0.1:5177)
+                         │
+             render page ui/render.html (same shared/renderer.js as the preview)
+                         │
+   headless Chromium (GPU, 2 pages) ──JPEG──► FFmpeg (x264 CRF 20, 12M cap, audio chain) ──► out/reel.mp4 + cover.jpg + caption.txt
 ```
 
-- **One project document, `reel.json`**: ayahs, word timings, screens, backgrounds, font, size,
-  colors, highlight style, effects, overlays, audio settings. The agent writes it, the UI edits it.
-- **Preview = render**: one page renders the reel at time `t`. The UI plays it in the browser with the
-  audio; export steps the same page in headless Chromium, so the output looks exactly like Chrome.
-- **Local server** (Node, single process): serves the UI, the project API, media files and the render
-  queue; the MCP server becomes a thin client of it (create/update/render a reel). Bind 127.0.0.1.
-- Electron later = a window around the same localhost app.
-
-Implementation choices still open for the new session (pick and say why): frontend framework
-(Svelte/SvelteKit fits the existing code), render strategy (every frame vs QuranCaption-style
-"capture only state changes then FFmpeg overlay/crossfade"; state-change capture is far faster),
-whether to use the `hyperframes` skill/framework as the renderer instead of a custom one.
-
-## v1 scope (approved)
-
-1. Agent makes a **15–30 s reel** end to end (`reel.json` + rendered MP4), validated.
-2. User opens it on localhost: **preview with scrubber**, then changes **font** (live Arabic
-   preview), **size**, **colors/shadow**, **highlight style** (with previews), **effects** (image:
-   grain, vignette, color grade, blur; audio: light noise/rain bed, fades), **adds images/logo**,
-   the **rounded-corner inset frame**, and exports.
-3. Afterwards: the backlog in `QuranCaption/documentations/reels-research.md` (phrase mode,
-   cut-on-the-beat backgrounds, English line, text fades, now-playing card, poster template…).
+- `shared/reel.js`: defaults, `FONTS`, `LOOKS` (pop, cinematic-word, phrase, karaoke, spotlight,
+  reveal, bold-kufi, amiri-gold, ruqaa, cinema-inset), `HIGHLIGHT_STYLES`, `GRADES`, `BED_FILTERS`,
+  `DEFAULT_RECITER = 'Husary_128kbps'`, `LABEL_FONT`, timing helpers, `checkReel`, `planShots`,
+  `applyLook`, `resplitScreens`. `shared/split.js`: ayah → screens at waqf marks and pauses.
+- `shared/renderer.js`: everything is a pure function of `(reel, t)` (no CSS transitions/timers);
+  `wordCss` is exported so the editor's highlight cards match the render.
+- `server/`: `index.mjs` (API, media with Range, job queue, origin check, binds 127.0.0.1),
+  `pipeline.mjs` (ported from QuranCaption: mushaf text, EveryAyah fetch + silence trim + −14 LUFS,
+  quran-align timings, background search), `reels.mjs` (`createReel`, projects), `render.mjs`
+  (export/stills), `audio.mjs` (FFmpeg audio graph), `validate.mjs`, `lib.mjs` (pure helpers).
+- `ui/src/`: `App.svelte` (project picker, autosave, undo, export), `Preview`, `Timeline`,
+  `NewReel` (plain number form for surah/from/to: **this is what the mushaf picker replaces**),
+  panels `Look/Text/Highlight/Picture/Audio/Images`, `player.js` (audio + WebAudio noise preview).
+- MCP tools: get_ayahs, plan_clips, check_timings, search_backgrounds, get_reel_schema, create_reel,
+  list_reels, get_reel, update_reel, render_stills, render_reel, validate_reel.
+- API (for a "Start" button): `POST /api/projects` with `{surah, from, to, reciter, look,
+  backgrounds[]}` returns a job; `GET /api/jobs/<id>?wait=N`; `POST /api/projects/<id>/render`;
+  `POST /api/projects/<id>/stills`; `POST /api/backgrounds` (search).
 
 ## Hard rules (unchanged)
 
-- Display text always from the mushaf (QPC Hafs words in `static/quran`); aligners give timings only.
-- Real recitation audio only (EveryAyah), no TTS.
-- Backgrounds: nature/objects only, **no people or faces** (the reels show people; we don't).
-- No boxes behind Arabic words; readable, catchy reels; don't overbuild (memory: video style feedback).
+- Display text always from the mushaf (QPC Hafs words in `assets/quran`); aligners give timings only.
+- Real recitation only (EveryAyah), no TTS, no music.
+- Backgrounds: nature/objects only, **no people, faces, silhouettes, hands; no paintings/artworks**.
+  Tags miss them (a test search returned a painting with people): a visual check is required.
+- No boxes behind Arabic words; readability first; don't overbuild; show frames quickly.
+- Reciter: **Al-Hussary** unless the user says otherwise.
+- Commit messages in English, with the Co-Authored-By line; commit when the user asks.
 
-## What to reuse from QuranCaption (`/mnt/local_disk_3/content/QuranCaption`)
+## Plan for the next phase (proposed; confirm order with the user)
 
-| Piece | Where | Notes |
-| --- | --- | --- |
-| MCP tools (Node, zero deps) | `mcp/server.mjs` (1787 lines), `mcp/lib.mjs` (674) | tools: get_ayahs, fetch_recitation (EveryAyah, silence trim, -14 LUFS), get_word_timings (quran-align + validation), search_backgrounds, plan_clips, validate_video, render_batch (post kit .jpg/.txt). Pure helpers in lib.mjs: splitMushafWords, quranAlignToWords, validateWordTimings, splitAyahChunks (waqf screens), planBackgroundMotion, zoompanExpressions, planSilenceTrim, shiftWordTimings, planClips, buildPostCaption, mentionsPeople. Tests: `tests/server/mcpLib.test.ts`. The parts that talk to the Tauri app (agent-jobs inbox, create_project/start_render) are replaced by the new server. |
-| Cache | `~/.local/share/com.qurancaption/agent-cache` | downloads, recitations, timings, backgrounds keyed by content hash |
-| Quran word data | `static/quran/<surah>.json` | `{"<ayah>": {"w": [{"c": "<QPC Hafs word>", "b": start, "h": ..., "e": english, "i": imlaei}], "a": {...}}}` |
-| Fonts | `static/fonts/quran/` (+ `LICENSES.md`), `static/Hafs.ttf`, `static/QPC1`, `static/QPC2` (page glyph fonts), `static/Surahs*.ttf`, `static/reciters/reciters.ttf` | 11 OFL Quran-ready fonts (QC Amiri Quran, Amiri Bold, Scheherazade(+Bold), Noto Naskh(+Bold), Noto Kufi(+Black), Reem Kufi, Aref Ruqaa, Lateef), all cover 100% of the QPC Hafs text; rebuild with `scripts/build-quran-fonts.py`. In plain-Unicode fonts the ayah number is a bare digit: render it with Hafs (its digits carry the ornament) or hide it. Reem Kufi/Aref Ruqaa drop waqf signs and small silah letters. `Surahs.ttf`/`Surahs2.ttf` were patched (DFLT liga) for WebKit; Chromium is fine either way. |
-| Looks | `mcp/presets/*.json` | portrait-base + pop, gold-glow, karaoke, reveal, spotlight, tajweed, and new cinematic-word, bold-kufi, amiri-gold, ruqaa, naskh-clean. They are QuranCaption style JSON; translate the intent (font, size, colors, highlight behaviour) into the new `reel.json` schema. |
-| Reels research | `documentations/reels-research.md` | patterns from 16 TikTok reels (sizes 5–7% height, phrase cadence, rounded inset, grade, English line…) + ordered backlog. Raw frames/reports: `/mnt/local_disk_3/content/reels-research/` |
-| Translations, reciters | `static/translations/`, `static/reciters/reciters.json` | |
-| Golden test assets | `/mnt/local_disk_3/content/quran_tawba_90_94/` | 9:90–94 Husary + Al-Fatiha Alafasy batches, nature images (`mountain.jpg`, `night.jpg` still need a check for people) |
-| Export knowledge | `documentations/video-export.md`, `src-tauri/src/exporter/` | QuranCaption captures only the overlay state changes as PNGs, then FFmpeg composes; compact profile libx264 medium CRF 24, GOP fps*10 |
+### 1. Mushaf picker + Start (the core of the goal)
 
-## State of the QuranCaption repo (not committed!)
+- **Data is ready in QuranCaption** (`/mnt/local_disk_3/content/QuranCaption/static/`):
+  `QPC2/fonts/QPC2_p001…p604.woff2` (one font per mushaf page, 97 MB) + `QPC2BSML.ttf` (basmala),
+  `QPC2/qpc-v2.json` (glyph per word `"s:a:w"`), `QPC2/verse-mapping.json` (ayah → page font),
+  `quran-metadata/` (juz, hizb, rub). Words drawn with their page font look exactly like the printed
+  Madinah mushaf. `assets/fonts/Surahs.ttf` draws surah names. `static/QPC1` is the older edition.
+- **Missing: line layout** (which words sit on which of the 15 lines). Options: (a) fetch it once
+  from the quran.com API v4 (`/verses/by_page/<n>?words=true&word_fields=line_number,code_v2`) and
+  store `assets/mushaf/pages.json`; (b) flow words and justify (approximate). (a) gives the real page.
+  Check licence/terms before bundling; QPC fonts are KFGQPC's (free to use).
+- **UX sketch:** a mushaf view (one or two pages, RTL page turns, surah/juz/page jump, search by
+  surah name). Click the first ayah, click (or shift-click) the last: the range highlights
+  softly. A side card shows surah:from–to, the **reciter (Husary preselected)**, a **live
+  duration estimate** (plan_clips logic; warn above 30 s, suggest a split), the translation, a
+  look choice and **Start**.
+- **Start = the whole first cut from the browser:** mood from the passage (translation) →
+  background search → **AI vision check of the thumbnails** (decision 3) → createReel → stills,
+  with a progress view, then the reel opens in the editor. Prefer already-approved library images
+  (see 3), so most reels need few or no new checks.
+- **"Run the app" from OpenCode:** add an `AGENTS.md` (OpenCode reads it; Claude Code reads
+  `CLAUDE.md`, which can point to it) saying: `npm install` if needed, `npm run build`, `npm start`,
+  open the browser. Make `npm start` open the browser itself (`xdg-open`), and build `dist/` if it
+  is missing.
 
-Branch `feat/web-mode` (created from `feat/agent-mcp-video`, whose last commit is `9ad21e4`). The
-working tree holds **uncommitted** work from this session; ask the user before committing:
+### 2. Sound ("really there", not just noise)
 
-1. Agent/MCP work after 9ad21e4 (verified earlier: 835 tests, svelte-check 0): silence trim,
-   loudness, plan_clips, post kit, `style_overrides` + `text_scale`, `.mcp.json`, base preset sizes.
-2. Fonts + presets + `documentations/reels-research.md` (verified: svelte-check 0, 835 tests,
-   specimen renders; two test clips rendered in `quran_tawba_90_94/batch-fonts-2026-12-15/out`).
-   `src/lib/classes/Clip.svelte.ts` change (ayah number drawn with Hafs for `QC …` fonts) is
-   **unverified** (its re-render was cancelled).
-3. Old-UI-in-browser shim, **parked, not the plan**: `static/qc-web-shim.js`, `src/app.html` script
-   tag, `src-tauri/src/web/*`, `scripts/gen-web-dispatch.py`, `scripts/web.mjs`, `npm run web*`,
-   vite `/__qc` proxy, `tauri.conf.json` `"create": false` + window built in `app/mod.rs`,
-   `commands/media.rs` live-labels, `AgentJobInbox` lease, `documentations/web-mode.md`. `cargo check`
-   passes, never run end to end. Suggested: move it to its own commit/branch or drop it.
+Now: `audio.bed` = generated pink/brown noise, band-filtered (FFmpeg `anoisesrc`, WebAudio in the
+preview). The user finds it meaningless. Ideas:
 
-## Environment (NixOS)
+- **Real ambience recordings**: rain, light rain on a window, wind, sea waves, night crickets,
+  stream, fireplace. Source: **Openverse audio** (`api.openverse.org/v1/audio/`, CC0 filter,
+  includes Freesound), or Pixabay (its API has no audio endpoint). Curate about 10 loops into
+  `assets/ambience/` with seamless loop points; pick by the passage's mood.
+- Mix properly: bed at about −30 to −24 LUFS under a −14 LUFS voice, **sidechain ducking** (bed dips
+  while Husary recites, rises in pauses and at the end), fade in before the first word, a longer
+  tail after the last word.
+- Voice polish (optional, subtle): light room reverb, gentle warmth EQ / de-ess, true-peak limit.
+- Editor: per-bed preview, level in dB, "duck amount", and a waveform under the timeline.
+- Verify by listening (headless Chromium has no audio, so the user must check). Nothing in the
+  audio path has been heard by a person yet.
 
-- Node 22, FFmpeg 9 on PATH; Chromium at `/etc/profiles/per-user/mohamed/bin/chromium`; Playwright is
-  in `QuranCaption/node_modules` (use `executablePath` = system Chromium). No NVENC (MX350): libx264.
-- Rust/Tauri only via `nix-shell /mnt/local_disk_3/content/qurancaption-shell.nix` (call
-  `/run/current-system/sw/bin/nix-shell`; the zsh wrapper fails non-interactively). Not needed if the
-  new app is pure Node.
-- `pkill -f <pattern>` kills the calling shell when the pattern is in its command line: kill by PID.
-- Avoid hidden folders in output paths if any Tauri code is involved.
-- TikTok downloads: the system yt-dlp (2026.07) is broken; `python3 -m venv <dir> && <dir>/bin/pip
-  install yt-dlp` (2026.12.12 worked).
+### 3. Images (many, good, pre-checked)
 
-## Suggested first steps
+- **Local library** `library/backgrounds/<mood>/…` + `library/index.json` (source URL, licence,
+  size, tags, mood, `approved: true/false`, reason). A bulk "harvest" script searches Openverse per
+  mood (rain, mist, forest path, sea, dawn, night sky, desert, mountains, autumn, lamp, window,
+  snow, clouds), downloads only full-size images (≥ 1080×1920 after cover crop), and makes contact
+  sheets to approve. An editor "Library" panel to browse, approve/reject, and add to a reel.
+- Mood mapping from the passage: tawba/forgiveness → rain, dusk; hope/ease → dawn, light through
+  mist; akhira/warning → storm, night; creation/signs → sky, sea, mountains. Use the translation.
+- **Video backgrounds** (Pixabay key needed; 4K clips, crop 9:16): rain on glass, waves, leaves,
+  clouds timelapse. Renderer: a `<video>` seeked per frame in export (await `seeked`), played in
+  the preview. Openverse has no video.
+- Learned sources: Openverse `excluded_source=rawpixel,stocksnap` (their URLs serve ~1000–1440 px
+  files); WordPress photo directory serves 1536×2048 (good); Wikimedia serves originals but
+  rate-limits (429) and only serves thumbnails at standard widths (250/330/500/960);
+  `category=photograph` drops almost everything (don't use).
 
-1. Scaffold `quran-reels/` (git init, package.json, server, UI, `reel.json` schema with a JSON Schema
-   file the agent can read), copy/port the MCP lib + tests.
-2. Render page + headless export for one golden reel (Al-Fatiha 1:1–4, 15–30 s); compare fonts.
-3. Editor panels (font/size/highlight/effects/images/frame) bound to `reel.json`, live preview.
-4. MCP server for the new app (create_reel, update_reel, render_reel, validate) + agent workflow doc.
+### 4. Fonts: expand the options (the user likes the current ones)
 
-## Progress (2026-12-15, session 2) — not committed yet (git init done, no commit)
+More fonts and more control, keeping the 12 current ones. Ideas: a **mushaf mode** that draws each
+word with its QPC v2 page font (the exact printed Madinah glyphs, from the picker data); more
+OFL Quran-capable fonts (every candidate must render 100% of the QPC Hafs text: reuse the coverage
+check in QuranCaption `scripts/build-quran-fonts.py`); weight and letter-spacing control where the
+font allows; per-font size normalization (fonts look different sizes at the same `sizePct`:
+measure ink height, store a factor); stroke/outline and gradient fill (no boxes); a font picker
+grouped by style (naskh, mushaf, kufi, ruqaa, display) with favourites. Show each font on the
+reel's own text (already done in the Text panel).
 
-v1 core is built and verified end to end; see `README.md` for layout and design choices.
+### 5. Text ideas
 
-- Choices: Svelte 5 + Vite SPA (no SvelteKit); custom renderer `shared/renderer.js` (no
-  hyperframes); every frame captured in headless Chromium with GPU flags (`--use-angle=vulkan`) and 2
-  capture pages: 230 ms → ~95 ms per frame, a 20 s reel exports in ~65 s.
-- Verified: 34 tests (`npm test`); golden `projects/golden-fatiha` (1:1–4 Alafasy, pop look) and
-  `projects/sharh-5-8` (94:5–8, cinema-inset look) made through the MCP tools (create_reel →
-  render_stills → update_reel → render_reel → validate_reel): 1080×1920, −14.3 LUFS, labels match the
-  highlighted words. Editor driven by Playwright: font/size/look/frame/re-cut/undo + autosave OK.
-- Not verified by a person yet: audio playback and the WebAudio noise-bed preview in a real browser
-  (headless has no audio), the editor's feel. `journey.jpg` has a person: never use it.
-- Next: user review of the editor; then backlog (phrase look tuning, English line, video
-  backgrounds, drag overlays on the preview, state-change capture for speed).
+English translation line (per phrase: split the ayah translation by word alignment or show the
+whole ayah), surah title card / "now playing" card, ayah-number ornaments, entrance animations
+(fade, rise, soft blur-in; all pure functions of t), kashida-justified block (the "static verse"
+look), outline/glow options without boxes, social safe areas (keep text out of the TikTok/Reels UI
+zones; add a toggleable overlay in the preview).
+
+### 6. Effects / highlight ideas
+
+Highlight: soft underline glow, colour sweep across the word as it is recited (gradient mask driven
+by t), gentle pulse, per-letter reveal. Picture: light leaks, dust/bokeh particles, rain overlay,
+film burn transitions, fade through black between phrases, slow parallax (two layers of one
+image), LUT-style grades, letterbox bars. Keep everything deterministic in t.
+
+### 7. Smaller items
+
+Drag overlays/logo on the preview; faster export (capture text only when it changes, FFmpeg moves
+the background: ~4× faster); batch: several reels from a surah in one go; export presets
+(TikTok/Reels/Shorts); multiple reciters for comparison.
+
+## Gotchas (learned the hard way)
+
+- **npm**: `.npmrc` has `legacy-peer-deps=true` (npm 10 crashes on vitest 4 peers otherwise).
+- **Stopping the server**: find the PID with `ss -ltnp | grep :5177` and `kill <pid>`;
+  `pkill -f <pattern>` kills the calling shell when the pattern is in its command line.
+- **Export speed**: capture is the bottleneck (~230 ms/frame CPU). GPU flags
+  (`--enable-gpu --use-angle=vulkan --ignore-gpu-blocklist`, `QR_GPU=0` to disable) + 2 capture
+  pages give ~9–10 fps; grain slows encoding. A 20 s reel exports in ~65–90 s.
+- **Grain** needs a good PRNG (an LCG made a visible herringbone pattern; now mulberry32).
+- **Husary** (`Husary_128kbps`): timings come from quran-align `Husary_64kbps` with a 26 ms offset;
+  he recites slowly, so phrases last 5–6 s (reels use 2–4 s): a shorter phrase length gives 2–3 words.
+- **Download cache** is shared with QuranCaption: `~/.local/share/com.qurancaption/agent-cache`
+  (`QR_CACHE` to change). Downloads retry HTTP 429.
+- Test images in `/mnt/local_disk_3/content/quran_tawba_90_94/assets/img`: **`journey.jpg` has a
+  person: never use it**.
+- The drive is fuseblk (NTFS-like): no symlink tricks; files show as 0777.
+- Headless Chromium has **no audio**: audio sync, fades and the bed preview need the user's ears.
+
+## Decisions (2026-12-15, end of session 2)
+
+1. **Order: agreed.** Mushaf picker + Start → real ambience → image library → fonts → text/effects.
+2. **Fonts are good; expand the options** (more fonts and more control), don't replace them. See
+   part 4 of the plan.
+3. **Start picks images with an AI that looks at them.** The server sends candidate thumbnails to a
+   vision model and keeps only real photos with no people/faces/silhouettes/hands/paintings, then
+   orders them by mood. Needs an Anthropic API key in `.env` (`ANTHROPIC_API_KEY`); load the
+   `claude-api` skill before writing that code (model choice, image input, cost). Cache every
+   verdict in the image library (`approved` + reason) so an image is judged once. When no key is
+   set, fall back to showing the user the thumbnails to tick.
+4. **Pixabay key: the user doesn't know how to get one.** Steps to give them: sign up for free at
+   pixabay.com, log in, open https://pixabay.com/api/docs/; the key appears on that page (in the
+   "Parameters" table, next to `key`). Then put `PIXABAY_API_KEY=<key>` in `quran-reels/.env`.
+   `.env` is gitignored and loaded by `server/env.mjs` (server and MCP). With a key, Pixabay
+   serves 4K video, so video backgrounds become possible; without it, Openverse photos only.
+5. **QuranCaption web-mode shim: dropped** (the user prefers the new app). Deleted the shim files
+   and reverted its edits on `feat/web-mode`; kept the session-1 agent/fonts/presets/research work
+   (still uncommitted there; 835 tests pass). QuranCaption is no longer the focus: reuse its
+   assets (QPC page fonts, metadata) but build in quran-reels.

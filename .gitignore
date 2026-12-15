@@ -3,3 +3,4 @@ dist/
 projects/*
 !projects/.gitkeep
 *.tmp
+.env
