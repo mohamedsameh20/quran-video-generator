@@ -3,7 +3,7 @@
 // (cover.jpg + caption.txt).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
-import { setPriority } from 'node:os';
+import { availableParallelism, setPriority } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { checkReel } from '../shared/reel.js';
@@ -14,7 +14,13 @@ import { loadReel, projectDir } from './reels.mjs';
 
 
 
-const CAPTURE_PAGES = Number(process.env.QR_CAPTURE_PAGES ?? 2);
+// Browsers capturing frames in parallel during export (see renderReel). Each costs ~0.3 GB of RAM.
+// 8 cores: 3 (a 21.7 s reel: 1 → 58 s, 2 → 36 s, 3 → 30 s, 4 → 28.5 s; by then x264 and the
+// browsers fill every core).
+const CAPTURE_BROWSERS = Math.max(
+	1,
+	Math.round(Number(process.env.QR_CAPTURE_BROWSERS ?? process.env.QR_CAPTURE_PAGES) || Math.min(3, Math.floor(availableParallelism() / 2)))
+);
 // veryfast at CRF 18 matches medium at CRF 20 (SSIM 20.1 vs 20.3 dB on a grainy reel) with ~2.6×
 // less CPU and a ~5% bigger file.
 const X264_PRESET = process.env.QR_X264_PRESET || 'veryfast';
@@ -68,14 +74,19 @@ function chromiumProcesses() {
 /** @type {import('playwright-core').Browser | null} */
 let browser = null;
 
-async function getBrowser() {
-	if (browser?.isConnected()) return browser;
+function launchBrowser() {
 	const executablePath = findChromium();
 	if (!executablePath) throw new Error('No Chromium or Chrome found. Run "npx playwright install chromium" or set QR_CHROMIUM to the browser path.');
 	const args = ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb', '--hide-scrollbars'];
 	// GPU compositing makes frame capture 2–3× faster (Iris Xe: ~95 ms instead of ~230 ms per frame).
 	if (process.env.QR_GPU !== '0') args.push('--enable-gpu', '--use-angle=vulkan', '--ignore-gpu-blocklist');
-	browser = await chromium.launch({ executablePath, args });
+	return chromium.launch({ executablePath, args });
+}
+
+/** The browser for stills, kept open between calls. */
+async function getBrowser() {
+	if (browser?.isConnected()) return browser;
+	browser = await launchBrowser();
 	return browser;
 }
 
@@ -89,9 +100,10 @@ export async function closeBrowser() {
  * @param {string} baseUrl Server URL.
  * @param {string} id Project id.
  * @param {{ width: number; height: number }} size Frame size.
+ * @param {import('playwright-core').Browser} [inBrowser] Browser to open it in (default: the shared one).
  */
-async function openRenderPage(baseUrl, id, size) {
-	const context = await (await getBrowser()).newContext({ viewport: size, deviceScaleFactor: 1 });
+async function openRenderPage(baseUrl, id, size, inBrowser) {
+	const context = await (inBrowser ?? (await getBrowser())).newContext({ viewport: size, deviceScaleFactor: 1 });
 	const page = await context.newPage();
 	/** @type {string[]} */
 	const errors = [];
@@ -167,10 +179,22 @@ export async function renderReel(baseUrl, id, options = {}) {
 	const audio = buildAudioFilter(reel, 1, { irPath: irPath ?? undefined });
 	const started = Date.now();
 
-	// Two pages capture alternate frames: capture waits on the GPU readback, so they overlap.
-	const pages = await Promise.all(
-		Array.from({ length: CAPTURE_PAGES }, () => openRenderPage(baseUrl, id, { width, height }))
+	// One browser takes only ~10 screenshots a second however many pages it has (each capture
+	// mostly waits), but separate browsers scale almost linearly: 1 → 10 fps, 2 → 21, 3 → 30,
+	// 4 → 36 (Iris Xe). The shared browser takes part; the others live for this export only.
+	// An extra browser that fails to start is skipped; a page that fails to open fails the export.
+	const extra = (await Promise.allSettled(Array.from({ length: CAPTURE_BROWSERS - 1 }, launchBrowser))).flatMap((r) =>
+		r.status === 'fulfilled' ? [r.value] : []
 	);
+	const closeExtra = () => Promise.all(extra.map((b) => b.close().catch(() => undefined)));
+	const opened = await Promise.allSettled([undefined, ...extra].map((b) => openRenderPage(baseUrl, id, { width, height }, b)));
+	const pages = opened.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+	const failed = opened.find((r) => r.status === 'rejected');
+	if (failed) {
+		await Promise.all(pages.map((p) => p.close().catch(() => undefined)));
+		await closeExtra();
+		throw failed.reason;
+	}
 	const page = pages[0];
 	const ffmpeg = spawn(
 		'ffmpeg',
@@ -202,18 +226,38 @@ export async function renderReel(baseUrl, id, options = {}) {
 	// Keep the rejection handled while frames are still being written.
 	done.catch(() => undefined);
 
+	// Any free page takes the next frame (the renderer is pure in t, so any page can draw any
+	// frame); frames are written to FFmpeg in order. A few frames are captured ahead so no page waits.
+	const free = [...pages];
+	/** @type {((p: (typeof pages)[number]) => void)[]} */
+	const waiting = [];
+	/** @param {number} i */
+	const capture = async (i) => {
+		const p = free.pop() ?? (await new Promise((r) => waiting.push(r)));
+		try {
+			return await p.frame((i * 1000) / fps);
+		} finally {
+			const next = waiting.shift();
+			if (next) next(p);
+			else free.push(p);
+		}
+	};
+	/** @type {Promise<Buffer>[]} */
+	const ahead = [];
+	let scheduled = 0;
+
 	try {
-		for (let i = 0; i < frames; i += pages.length) {
+		for (let i = 0; i < frames; i++) {
 			if (options.signal?.aborted) throw new Error('Render cancelled');
-			const batch = await Promise.all(
-				pages.slice(0, Math.min(pages.length, frames - i)).map((p, k) => p.frame(((i + k) * 1000) / fps))
-			);
-			for (const jpeg of batch) {
-				if (!ffmpeg.stdin.write(jpeg)) await new Promise((r) => ffmpeg.stdin.once('drain', r));
+			while (scheduled < frames && scheduled < i + pages.length * 2) {
+				const job = capture(scheduled++);
+				job.catch(() => undefined); // awaited below; this keeps an early failure handled
+				ahead.push(job);
 			}
-			const written = Math.min(frames, i + batch.length);
-			if (i % 16 === 0 || written === frames)
-				options.onProgress?.({ frame: written, frames, fps: written / ((Date.now() - started) / 1000) });
+			const jpeg = /** @type {Promise<Buffer>} */ (ahead.shift());
+			if (!ffmpeg.stdin.write(await jpeg)) await new Promise((r) => ffmpeg.stdin.once('drain', r));
+			if (i % 16 === 0 || i === frames - 1)
+				options.onProgress?.({ frame: i + 1, frames, fps: (i + 1) / ((Date.now() - started) / 1000) });
 		}
 		ffmpeg.stdin.end();
 		await done;
@@ -227,7 +271,9 @@ export async function renderReel(baseUrl, id, options = {}) {
 		ffmpeg.kill('SIGKILL');
 		throw error;
 	} finally {
-		await Promise.all(pages.map((p) => p.close()));
+		await Promise.allSettled(ahead); // let captures in flight finish before closing their pages
+		await Promise.all(pages.map((p) => p.close().catch(() => undefined)));
+		await closeExtra();
 	}
 
 	const caption = join(out, 'caption.txt');

@@ -353,7 +353,7 @@ export const TOOLS = [
 	},
 	{
 		name: 'render_reel',
-		description: 'Exports projects/<id>/out/reel.mp4 (1080×1920, H.264 + AAC) plus cover.jpg and caption.txt. About 2× real time. Waits up to wait_seconds (default 240), then returns the job state; call again with job_id to keep waiting.',
+		description: 'Exports projects/<id>/out/reel.mp4 (1080×1920, H.264 + AAC) plus cover.jpg and caption.txt. About 1.5× real time. Waits up to wait_seconds (default 240), then returns the job state; call again with job_id to keep waiting.',
 		inputSchema: { type: 'object', properties: { id: ID, job_id: { type: 'string' }, wait_seconds: { type: 'number' } }, required: ['id'] },
 		run: async (/** @type {any} */ a) => {
 			const jobId = a.job_id ?? (await call(`/api/projects/${a.id}/render`, { method: 'POST' })).job.id;
