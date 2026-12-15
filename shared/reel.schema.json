@@ -1,0 +1,202 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "quran-reels/reel.schema.json",
+	"title": "Quran reel (reel.json)",
+	"description": "One project document. The agent writes it, the editor edits it, the export renders it. Times are milliseconds from the start of the reel. Sizes in *Pct are percent of the frame height (text, labels, corners) or width (overlay width). Missing fields take their defaults (shared/reel.js defaultReel).",
+	"type": "object",
+	"required": ["version", "durationMs", "audio", "screens"],
+	"properties": {
+		"version": { "const": 1 },
+		"title": { "type": "string" },
+		"look": { "type": "string", "description": "Last look applied (informative)." },
+		"format": {
+			"type": "object",
+			"properties": {
+				"width": { "type": "integer", "default": 1080 },
+				"height": { "type": "integer", "default": 1920 },
+				"fps": { "type": "integer", "default": 30 }
+			}
+		},
+		"durationMs": { "type": "number", "exclusiveMinimum": 0, "description": "Length of the recitation track." },
+		"source": {
+			"type": ["object", "null"],
+			"description": "Where the content comes from (set by create_reel; used for the caption).",
+			"properties": {
+				"surah": { "type": "integer" },
+				"from": { "type": "integer" },
+				"to": { "type": "integer" },
+				"reciter": { "type": "string" },
+				"reciterName": { "type": "string" },
+				"surahName": { "type": "string" },
+				"surahNameArabic": { "type": ["string", "null"] }
+			}
+		},
+		"audio": {
+			"type": "object",
+			"properties": {
+				"src": { "type": "string", "description": "Project-relative path of the recitation (media/recitation.wav). Real recitation only, never TTS." },
+				"volume": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 },
+				"fadeInMs": { "type": "number", "minimum": 0, "default": 0 },
+				"fadeOutMs": { "type": "number", "minimum": 0, "default": 800 },
+				"bed": {
+					"type": "object",
+					"description": "Generated noise under the voice. Keep it barely audible (0.03–0.08).",
+					"properties": {
+						"type": { "enum": ["none", "rain", "pink", "brown"], "default": "none" },
+						"volume": { "type": "number", "minimum": 0, "maximum": 0.3, "default": 0.06 }
+					}
+				}
+			}
+		},
+		"screens": {
+			"type": "array",
+			"description": "What is on screen, in order, not overlapping. Word text always comes from the mushaf (QPC Hafs); never retype it.",
+			"items": {
+				"type": "object",
+				"required": ["startMs", "endMs", "words"],
+				"properties": {
+					"startMs": { "type": "number" },
+					"endMs": { "type": "number" },
+					"ayah": { "type": "integer", "description": "Ayah of the last word." },
+					"endsAyah": { "type": "boolean", "description": "The screen ends its ayah (the ayah number can show)." },
+					"words": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": ["text", "startMs", "endMs"],
+							"properties": {
+								"text": { "type": "string" },
+								"ayah": { "type": "integer" },
+								"word": { "type": "integer", "description": "1-based position in its ayah." },
+								"startMs": { "type": "number" },
+								"endMs": { "type": "number" }
+							}
+						}
+					}
+				}
+			}
+		},
+		"backgrounds": {
+			"type": "array",
+			"description": "Still images, one shot each, cut on screen changes. Nature and objects only: no people, faces or silhouettes.",
+			"items": {
+				"type": "object",
+				"required": ["src", "startMs", "endMs"],
+				"properties": {
+					"src": { "type": "string", "description": "Project-relative path (media/…)." },
+					"startMs": { "type": "number" },
+					"endMs": { "type": "number" },
+					"motion": { "enum": ["zoom-in", "zoom-out", "pan-left", "pan-right", "pan-up", "pan-down", "none"] }
+				}
+			}
+		},
+		"transition": {
+			"type": "object",
+			"properties": { "durationMs": { "type": "number", "minimum": 0, "default": 800, "description": "Crossfade centred on each cut." } }
+		},
+		"text": {
+			"type": "object",
+			"properties": {
+				"font": {
+					"enum": ["QC Scheherazade", "QC Scheherazade Bold", "QC Amiri Quran", "QC Amiri Bold", "QPC Hafs", "QC Noto Naskh", "QC Noto Naskh Bold", "QC Lateef", "QC Noto Kufi", "QC Noto Kufi Black", "QC Reem Kufi", "QC Aref Ruqaa"],
+					"description": "Reem Kufi and Aref Ruqaa drop waqf signs and small silah letters."
+				},
+				"sizePct": { "type": "number", "minimum": 3, "maximum": 12, "default": 5.6, "description": "Reels use 5–7." },
+				"color": { "type": "string", "default": "#ffffff" },
+				"lineHeight": { "type": "number", "default": 1.75 },
+				"widthPct": { "type": "number", "default": 86 },
+				"yPct": { "type": "number", "default": 48, "description": "Vertical centre of the text block." },
+				"wordSpacingEm": { "type": "number", "default": 0.12 },
+				"shadow": {
+					"type": "object",
+					"properties": {
+						"color": { "type": "string", "default": "#000000" },
+						"blur": { "type": "number", "default": 18, "description": "px at 1920 height" },
+						"opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.75 }
+					}
+				},
+				"fadeMs": { "type": "number", "default": 200, "description": "Screen fade-in (the first screen shows at 0 s)." },
+				"ayahNumber": { "type": "boolean", "default": false, "description": "End-of-ayah number in QPC Hafs digits." }
+			}
+		},
+		"highlight": {
+			"type": "object",
+			"description": "The recited word. No style puts a box behind the Arabic.",
+			"properties": {
+				"style": { "enum": ["none", "color", "glow", "karaoke", "spotlight", "reveal", "single"], "default": "glow" },
+				"color": { "type": "string", "default": "#facc15" },
+				"scale": { "type": "number", "minimum": 1, "maximum": 1.4, "default": 1.12, "description": "Growth of the current word (glow, spotlight)." },
+				"dim": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.45, "description": "Opacity of the other words (karaoke, spotlight)." },
+				"glow": { "type": "number", "minimum": 0, "default": 16, "description": "Glow blur in px." },
+				"rampMs": { "type": "number", "minimum": 0, "default": 120 }
+			}
+		},
+		"effects": {
+			"type": "object",
+			"properties": {
+				"darken": { "type": "number", "minimum": 0, "maximum": 0.9, "default": 0.35 },
+				"grade": {
+					"type": "object",
+					"description": "Named grades: none, golden, autumn, night, muted (see get_reel_schema).",
+					"properties": {
+						"brightness": { "type": "number", "default": 1 },
+						"contrast": { "type": "number", "default": 1 },
+						"saturation": { "type": "number", "default": 1 },
+						"warmth": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 }
+					}
+				},
+				"blurPx": { "type": "number", "minimum": 0, "default": 0 },
+				"vignette": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.35 },
+				"grain": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Film grain; 0.1–0.25 reads as cinematic." }
+			}
+		},
+		"frame": {
+			"type": "object",
+			"description": "Rounded-corner inset: the picture sits inside a margin with rounded corners.",
+			"properties": {
+				"enabled": { "type": "boolean", "default": false },
+				"insetPct": { "type": "number", "default": 5, "description": "Margin, % of the frame width." },
+				"radiusPct": { "type": "number", "default": 4, "description": "Corner radius, % of the frame height." },
+				"color": { "type": "string", "default": "#000000" }
+			}
+		},
+		"labels": {
+			"type": "object",
+			"properties": {
+				"reciter": { "$ref": "#/$defs/label" },
+				"surah": { "$ref": "#/$defs/label" }
+			}
+		},
+		"overlays": {
+			"type": "array",
+			"description": "Images on top (logo, channel mark).",
+			"items": {
+				"type": "object",
+				"required": ["src"],
+				"properties": {
+					"type": { "const": "image" },
+					"src": { "type": "string" },
+					"xPct": { "type": "number", "default": 50, "description": "Centre, % of width." },
+					"yPct": { "type": "number", "default": 8, "description": "Centre, % of height." },
+					"widthPct": { "type": "number", "default": 22 },
+					"opacity": { "type": "number", "default": 0.9 },
+					"startMs": { "type": "number", "default": 0 },
+					"endMs": { "type": ["number", "null"], "default": null }
+				}
+			}
+		}
+	},
+	"$defs": {
+		"label": {
+			"type": "object",
+			"properties": {
+				"show": { "type": "boolean" },
+				"text": { "type": "string" },
+				"yPct": { "type": "number" },
+				"sizePct": { "type": "number" },
+				"color": { "type": "string" },
+				"opacity": { "type": "number" }
+			}
+		}
+	}
+}

@@ -1,0 +1,140 @@
+:root {
+	--bg: #101113;
+	--panel: #16171a;
+	--panel-2: #1c1d21;
+	--line: #2a2b30;
+	--text: #e8e6e3;
+	--muted: #9b9ba1;
+	--faint: #6b6b72;
+	--accent: #f2b544;
+	--accent-ink: #1a1405;
+	--danger: #f07167;
+	--ok: #7bd389;
+	--radius: 8px;
+	color-scheme: dark;
+	font-family: system-ui, 'Noto Sans', sans-serif;
+	font-size: 13px;
+	color: var(--text);
+	background: var(--bg);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+	margin: 0;
+	height: 100%;
+}
+
+button {
+	font: inherit;
+	color: var(--text);
+	background: var(--panel-2);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 6px 10px;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+button:hover:not(:disabled) {
+	border-color: #3a3b42;
+	background: #222328;
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+button.primary {
+	background: var(--accent);
+	color: var(--accent-ink);
+	border-color: var(--accent);
+	font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+	background: #f6c461;
+	border-color: #f6c461;
+}
+
+button.ghost {
+	background: transparent;
+	border-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+input,
+select,
+textarea {
+	font: inherit;
+	color: var(--text);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 5px 8px;
+}
+
+input[type='range'] {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	accent-color: var(--accent);
+}
+
+input[type='color'] {
+	padding: 0;
+	width: 28px;
+	height: 28px;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.field {
+	display: grid;
+	grid-template-columns: 92px 1fr auto;
+	align-items: center;
+	gap: 10px;
+	min-height: 30px;
+}
+
+.field > label,
+.field > .label {
+	color: var(--muted);
+}
+
+.group {
+	display: grid;
+	gap: 6px;
+	padding: 14px 16px;
+	border-bottom: 1px solid var(--line);
+}
+
+.group h3 {
+	margin: 0 0 4px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--faint);
+}
+
+.hint {
+	color: var(--faint);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.mono {
+	font-variant-numeric: tabular-nums;
+}

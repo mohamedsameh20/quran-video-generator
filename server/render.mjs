@@ -1,0 +1,203 @@
+// Headless export: steps the render page (the same renderer as the editor preview) frame by frame
+// in Chromium, pipes JPEG frames to FFmpeg with the audio chain, then writes the post kit
+// (cover.jpg + caption.txt).
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { checkReel } from '../shared/reel.js';
+import { buildAudioFilter } from './audio.mjs';
+import { buildPostCaption } from './lib.mjs';
+import { loadReel, projectDir } from './reels.mjs';
+
+const CHROMIUM_CANDIDATES = [
+	process.env.QR_CHROMIUM,
+	'/etc/profiles/per-user/mohamed/bin/chromium',
+	'/run/current-system/sw/bin/chromium',
+	'/usr/bin/chromium',
+	'/usr/bin/chromium-browser',
+	'/usr/bin/google-chrome'
+].filter(Boolean);
+
+const CAPTURE_PAGES = Number(process.env.QR_CAPTURE_PAGES ?? 2);
+
+/** @type {import('playwright-core').Browser | null} */
+let browser = null;
+
+async function getBrowser() {
+	if (browser?.isConnected()) return browser;
+	const executablePath = CHROMIUM_CANDIDATES.find((p) => existsSync(/** @type {string} */ (p)));
+	const args = ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb', '--hide-scrollbars'];
+	// GPU compositing makes frame capture 2–3× faster (Iris Xe: ~95 ms instead of ~230 ms per frame).
+	if (process.env.QR_GPU !== '0') args.push('--enable-gpu', '--use-angle=vulkan', '--ignore-gpu-blocklist');
+	browser = await chromium.launch({ executablePath, args });
+	return browser;
+}
+
+export async function closeBrowser() {
+	await browser?.close().catch(() => undefined);
+	browser = null;
+}
+
+/**
+ * Opens the render page of a project, ready to draw any time.
+ * @param {string} baseUrl Server URL.
+ * @param {string} id Project id.
+ * @param {{ width: number; height: number }} size Frame size.
+ */
+async function openRenderPage(baseUrl, id, size) {
+	const context = await (await getBrowser()).newContext({ viewport: size, deviceScaleFactor: 1 });
+	const page = await context.newPage();
+	/** @type {string[]} */
+	const errors = [];
+	page.on('pageerror', (e) => errors.push(String(e)));
+	await page.goto(`${baseUrl}/render.html?project=${encodeURIComponent(id)}`);
+	await page.waitForFunction(() => /** @type {any} */ (window).__ready === true || /** @type {any} */ (window).__error, null, {
+		timeout: 60_000
+	});
+	const error = await page.evaluate(() => /** @type {any} */ (window).__error);
+	if (error || errors.length) throw new Error(`Render page failed: ${error ?? errors.join('; ')}`);
+	const cdp = await context.newCDPSession(page);
+	return {
+		page,
+		/** @param {number} t @param {number} quality */
+		async frame(t, quality = 92) {
+			await page.evaluate((time) => /** @type {any} */ (window).__renderAt(time), t);
+			const { data } = await cdp.send('Page.captureScreenshot', {
+				format: 'jpeg',
+				quality,
+				optimizeForSpeed: true,
+				captureBeyondViewport: false
+			});
+			return Buffer.from(data, 'base64');
+		},
+		close: () => context.close()
+	};
+}
+
+/**
+ * Renders single frames (stills) of a project, e.g. for the agent to look at.
+ * @param {string} baseUrl Server URL.
+ * @param {string} id Project id.
+ * @param {number[]} times Times in ms.
+ * @returns {Promise<string[]>} Paths of the JPEG files (out/frame-<t>.jpg).
+ */
+export async function renderStills(baseUrl, id, times) {
+	const reel = await loadReel(id);
+	const out = join(projectDir(id), 'out');
+	await mkdir(out, { recursive: true });
+	const page = await openRenderPage(baseUrl, id, reel.format);
+	try {
+		const paths = [];
+		for (const t of times) {
+			const path = join(out, `frame-${Math.round(t)}.jpg`);
+			await writeFile(path, await page.frame(t, 90));
+			paths.push(path);
+		}
+		return paths;
+	} finally {
+		await page.close();
+	}
+}
+
+/**
+ * Exports a project to out/reel.mp4 (+ cover.jpg, caption.txt).
+ * @param {string} baseUrl Server URL.
+ * @param {string} id Project id.
+ * @param {{ onProgress?: (p: { frame: number; frames: number; fps: number }) => void; signal?: AbortSignal }} [options] Progress and cancel.
+ * @returns {Promise<{ video: string; cover: string; caption: string; seconds: number; frames: number }>} Output files.
+ */
+export async function renderReel(baseUrl, id, options = {}) {
+	const reel = await loadReel(id);
+	const check = checkReel(reel);
+	if (!check.ok) throw new Error(`Reel is not valid: ${check.errors.join('; ')}`);
+	const dir = projectDir(id);
+	const out = join(dir, 'out');
+	await mkdir(out, { recursive: true });
+	const { width, height, fps } = reel.format;
+	const frames = Math.ceil((reel.durationMs / 1000) * fps);
+	const video = join(out, 'reel.mp4');
+	const tmpVideo = join(out, `reel.${process.pid}.tmp.mp4`);
+	const audio = buildAudioFilter(reel, 1);
+	const started = Date.now();
+
+	// Two pages capture alternate frames: capture waits on the GPU readback, so they overlap.
+	const pages = await Promise.all(
+		Array.from({ length: CAPTURE_PAGES }, () => openRenderPage(baseUrl, id, { width, height }))
+	);
+	const page = pages[0];
+	const ffmpeg = spawn(
+		'ffmpeg',
+		[
+			'-v', 'error', '-y',
+			'-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
+			'-i', join(dir, reel.audio.src),
+			'-filter_complex', audio.filter,
+			'-map', '0:v', '-map', `[${audio.label}]`,
+			// CRF 20 with a 12 Mbit/s cap: grain alone would push it past 25 Mbit/s.
+			'-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p',
+			'-g', String(fps * 2), '-r', String(fps),
+			'-c:a', 'aac', '-b:a', '192k',
+			'-movflags', '+faststart',
+			'-t', String(reel.durationMs / 1000),
+			tmpVideo
+		],
+		{ stdio: ['pipe', 'ignore', 'pipe'] }
+	);
+	let stderr = '';
+	ffmpeg.stderr.on('data', (c) => (stderr = (stderr + c).slice(-4000)));
+	const done = new Promise((res, rej) => {
+		ffmpeg.on('error', rej);
+		ffmpeg.on('close', (code) => (code === 0 ? res(undefined) : rej(new Error(`ffmpeg exited with ${code}: ${stderr.trim()}`))));
+	});
+	// Keep the rejection handled while frames are still being written.
+	done.catch(() => undefined);
+
+	try {
+		for (let i = 0; i < frames; i += pages.length) {
+			if (options.signal?.aborted) throw new Error('Render cancelled');
+			const batch = await Promise.all(
+				pages.slice(0, Math.min(pages.length, frames - i)).map((p, k) => p.frame(((i + k) * 1000) / fps))
+			);
+			for (const jpeg of batch) {
+				if (!ffmpeg.stdin.write(jpeg)) await new Promise((r) => ffmpeg.stdin.once('drain', r));
+			}
+			const written = Math.min(frames, i + batch.length);
+			if (i % 16 === 0 || written === frames)
+				options.onProgress?.({ frame: written, frames, fps: written / ((Date.now() - started) / 1000) });
+		}
+		ffmpeg.stdin.end();
+		await done;
+		await rename(tmpVideo, video);
+
+		const first = reel.screens[0];
+		const coverT = first ? Math.min(first.endMs - 1, (first.words[0]?.startMs ?? first.startMs) + 350) : 0;
+		const cover = join(out, 'cover.jpg');
+		await writeFile(cover, await page.frame(coverT, 95));
+	} catch (error) {
+		ffmpeg.kill('SIGKILL');
+		throw error;
+	} finally {
+		await Promise.all(pages.map((p) => p.close()));
+	}
+
+	const caption = join(out, 'caption.txt');
+	const src = reel.source;
+	if (src) {
+		await writeFile(
+			caption,
+			buildPostCaption({
+				surah: src.surah,
+				from: src.from,
+				to: src.to,
+				surahName: src.surahName,
+				surahNameArabic: src.surahNameArabic,
+				reciterName: src.reciterName,
+				translations: src.translations,
+				translationName: src.translationName
+			})
+		);
+	}
+	return { video, cover: join(out, 'cover.jpg'), caption, seconds: (Date.now() - started) / 1000, frames };
+}
