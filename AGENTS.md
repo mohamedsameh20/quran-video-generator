@@ -4,7 +4,8 @@ Any harness (OpenCode, Claude Code, Codex, Gemini CLI, Cursor, …). This app ma
 reels (9:16 videos). You work through the MCP server `quran-reels` (`node mcp/server.mjs`). If
 your harness has no MCP, run the same tools from the shell:
 `npm run tool -- <tool> '<json arguments>'` (prints JSON; images are saved as files and their
-paths printed, open them to look). `npm run tool` lists the tools.
+paths printed, open them to look). `npm run tool` lists the tools; `docs/tools.md` documents
+each one.
 
 ## First time in this folder
 
@@ -62,5 +63,6 @@ The editor is at http://127.0.0.1:5177/?project=<id> for the person to review.
 - After changing fonts, beds, reverbs or particles in `shared/reel.js`, run
   `node scripts/sync-schema.mjs`.
 
-More: `docs/agent-workflow.md` (the reel workflow the MCP server sends), `HANDOFF.md` (project
-state and design notes), `README.md`.
+More: `docs/tools.md` (every tool and its arguments), `docs/agent-workflow.md` (the reel
+workflow the MCP server sends), `HANDOFF.md` (project state and design notes), `README.md`.
+After changing a tool in `mcp/server.mjs`, run `node scripts/gen-tools-doc.mjs` (CI checks it).

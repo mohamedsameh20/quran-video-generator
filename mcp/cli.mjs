@@ -15,7 +15,7 @@ const [name, raw] = process.argv.slice(2);
 
 if (!name || name === 'list' || name === '--help' || name === '-h') {
 	console.log('Tools (node mcp/cli.mjs help <tool> for arguments):\n');
-	for (const t of TOOLS) console.log(`  ${t.name.padEnd(20)} ${t.description.split(/(?<=\.)\s/)[0]}`);
+	for (const t of TOOLS) console.log(`  ${t.name.padEnd(20)} ${t.description.split(/(?<=[^.g]\.)\s(?=[A-Z])/)[0]}`);
 	process.exit(0);
 }
 

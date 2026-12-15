@@ -1,0 +1,23 @@
+# Quran Video Generator
+
+> A local app that makes Quran recitation reels (9:16 MP4) from a real Madinah mushaf. A person picks ayahs in the browser and presses Start, or asks an AI agent for a reel; the agent finishes it through the app's MCP tools (photos, look, checks). Real EveryAyah recitation only, Arabic only from the QPC Hafs data, no music, no people in photos, no paid APIs. Licence CC BY-NC 4.0.
+
+Setup: `npm install && npm run setup`, then `npm run up` (app at http://127.0.0.1:5177). MCP server: `node mcp/server.mjs` (stdio). Without MCP: `npm run tool -- <tool> '<json>'`.
+
+## Instructions for agents
+
+- [AGENTS.md](AGENTS.md): what to do for "run the app" and "make a reel of …", and the rules
+- [docs/tools.md](docs/tools.md): every tool with its arguments
+- [docs/agent-workflow.md](docs/agent-workflow.md): the reel workflow the MCP server sends at connect
+
+## Reference
+
+- [shared/reel.schema.json](shared/reel.schema.json): the reel.json format
+- [shared/reel.js](shared/reel.js): fonts, looks, effects, sounds and reverbs with their defaults
+- [README.md](README.md): overview, harness configs, settings, credits
+
+## Optional
+
+- [HANDOFF.md](HANDOFF.md): project log and design notes
+- [assets/fonts/LICENSES.md](assets/fonts/LICENSES.md): font sources and licences
+- [assets/ambience/credits.json](assets/ambience/credits.json): nature sound sources
