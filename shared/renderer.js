@@ -39,13 +39,21 @@ export function createRenderer(container, options) {
 	const bgLayer = el('div', 'qr-bg');
 	const tint = el('div', 'qr-tint');
 	const darken = el('div', 'qr-darken');
+	const bloom = el('div', 'qr-bloom');
+	const leak = el('div', 'qr-leak');
+	const rays = el('div', 'qr-rays');
+	const fog = el('div', 'qr-fog');
+	const particles = /** @type {HTMLCanvasElement} */ (el('canvas', 'qr-particles'));
 	const vignette = el('div', 'qr-vignette');
 	const grain = /** @type {HTMLCanvasElement} */ (el('canvas', 'qr-grain'));
+	const flicker = el('div', 'qr-flicker');
+	const barTop = el('div', 'qr-bar qr-bar-top');
+	const barBottom = el('div', 'qr-bar qr-bar-bottom');
 	const textLayer = el('div', 'qr-text');
 	const screenEl = el('div', 'qr-screen');
 	const labelsLayer = el('div', 'qr-labels');
 	const overlaysLayer = el('div', 'qr-overlays');
-	picture.append(bgLayer, tint, darken, vignette, grain);
+	picture.append(bgLayer, tint, darken, bloom, leak, rays, fog, particles, vignette, grain, flicker, barTop, barBottom);
 	textLayer.append(screenEl);
 	stage.append(picture, textLayer, labelsLayer, overlaysLayer);
 	container.append(stage);
@@ -141,6 +149,17 @@ export function createRenderer(container, options) {
 		vignette.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) ${
 			60 - effects.vignette * 25
 		}%, rgba(0,0,0,${Math.min(0.95, effects.vignette * 1.4)}) 100%)`;
+		bloom.style.display = effects.bloom > 0 ? 'block' : 'none';
+		bloom.style.opacity = String(Math.min(1, effects.bloom));
+		bloom.style.backdropFilter = `blur(${Math.round(height / 80)}px) brightness(1.15)`;
+		leak.style.display = effects.lightLeak.amount > 0 ? 'block' : 'none';
+		rays.style.display = effects.rays.amount > 0 ? 'block' : 'none';
+		fog.style.display = effects.fog > 0 ? 'block' : 'none';
+		particles.style.display = effects.particles.type !== 'none' && effects.particles.amount > 0 ? 'block' : 'none';
+		flicker.style.display = effects.flicker > 0 ? 'block' : 'none';
+		const bar = `${(effects.letterbox * 12).toFixed(2)}%`;
+		barTop.style.height = barBottom.style.height = bar;
+		barTop.style.display = barBottom.style.display = effects.letterbox > 0 ? 'block' : 'none';
 		grain.style.display = effects.grain > 0 ? 'block' : 'none';
 		grain.style.opacity = String(Math.min(1, effects.grain));
 		if (effects.grain > 0) ensureGrain();
@@ -217,6 +236,181 @@ export function createRenderer(container, options) {
 	}
 
 	/**
+	 * Moving light and weather over the picture at time t (all deterministic in t).
+	 * @param {number} t Time in ms.
+	 * @param {number} frame Frame number.
+	 */
+	function drawEffects(t, frame) {
+		const fx = reel.effects;
+		const s = t / 1000;
+		if (fx.lightLeak.amount > 0) {
+			const v = fx.lightLeak.speed;
+			const x1 = 50 + 45 * Math.sin(s * 0.23 * v + 1.3);
+			const y1 = 30 + 35 * Math.sin(s * 0.17 * v);
+			const x2 = 50 + 45 * Math.cos(s * 0.19 * v + 0.4);
+			const y2 = 70 + 25 * Math.cos(s * 0.29 * v + 2);
+			const c = fx.lightLeak.color;
+			leak.style.background = `radial-gradient(circle at ${x1.toFixed(1)}% ${y1.toFixed(1)}%, ${c} 0%, transparent 45%), radial-gradient(circle at ${x2.toFixed(1)}% ${y2.toFixed(1)}%, ${c}cc 0%, transparent 38%)`;
+			leak.style.opacity = String(Math.min(1, fx.lightLeak.amount * (0.75 + 0.25 * Math.sin(s * 0.9 * v))));
+		}
+		if (fx.rays.amount > 0) {
+			const from = fx.rays.angle + 4 * Math.sin(s * 0.15);
+			rays.style.background = `repeating-conic-gradient(from ${(150 + from).toFixed(2)}deg at 18% -12%, rgba(255,244,214,0) 0deg, rgba(255,244,214,0.55) 1.6deg, rgba(255,244,214,0) 3.4deg, rgba(255,244,214,0) 7deg)`;
+			rays.style.opacity = String(Math.min(1, fx.rays.amount * (0.8 + 0.2 * Math.sin(s * 0.6))));
+		}
+		if (fx.fog > 0) {
+			const d = (s * 1.6) % 200;
+			fog.style.background = `radial-gradient(ellipse 60% 22% at ${(d - 50).toFixed(1)}% 72%, rgba(235,240,245,0.55), transparent 70%), radial-gradient(ellipse 55% 18% at ${(150 - d).toFixed(1)}% 58%, rgba(235,240,245,0.4), transparent 70%), radial-gradient(ellipse 70% 25% at ${((d * 0.6 + 30) % 200 - 50).toFixed(1)}% 88%, rgba(235,240,245,0.5), transparent 70%)`;
+			fog.style.opacity = String(Math.min(1, fx.fog));
+		}
+		if (fx.flicker > 0) {
+			const r = seededRandom(frame * 2654435761 + 17)();
+			flicker.style.opacity = String((fx.flicker * (0.08 + 0.22 * r * r)).toFixed(3));
+		}
+		if (fx.particles.type !== 'none' && fx.particles.amount > 0) drawParticles(s);
+	}
+
+	/** @param {number} s Time in seconds. */
+	function drawParticles(s) {
+		const { width, height } = reel.format;
+		if (particles.width !== width || particles.height !== height) {
+			particles.width = width;
+			particles.height = height;
+		}
+		const ctx = /** @type {CanvasRenderingContext2D} */ (particles.getContext('2d'));
+		ctx.clearRect(0, 0, width, height);
+		const p = reel.effects.particles;
+		const u = height / 1920; // sizes are given for a 1080×1920 frame
+		const sp = p.speed;
+		const sz = p.size * u;
+		const rgb = hexToRgb(p.color);
+		const col = (/** @type {number} */ a) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+		const BASE = { dust: 90, snow: 140, rain: 220, bokeh: 22, fireflies: 40, stars: 120, petals: 30, embers: 60, bubbles: 30 };
+		const n = Math.round((/** @type {any} */ (BASE)[p.type] ?? 50) * p.amount * 2);
+		const rand = seededRandom(4242 + p.type.length * 101);
+		const wrap = (/** @type {number} */ v, /** @type {number} */ m) => ((v % m) + m) % m;
+		ctx.save();
+		ctx.filter = 'none';
+		ctx.shadowBlur = 0;
+		for (let i = 0; i < n; i++) {
+			const x0 = rand() * width;
+			const y0 = rand() * height;
+			const r1 = rand();
+			const r2 = rand();
+			const ph = rand() * Math.PI * 2;
+			switch (p.type) {
+				case 'dust': {
+					const x = wrap(x0 + (r1 - 0.5) * 30 * sp * s * u + 14 * u * Math.sin(s * 0.5 * sp + ph), width);
+					const y = wrap(y0 - 12 * sp * s * u * (0.4 + r2) + 10 * u * Math.cos(s * 0.4 * sp + ph), height);
+					ctx.fillStyle = col((0.25 + 0.5 * r2) * (0.6 + 0.4 * Math.sin(s * 1.3 + ph)));
+					ctx.beginPath();
+					ctx.arc(x, y, (1.5 + 3 * r1) * sz, 0, 7);
+					ctx.fill();
+					break;
+				}
+				case 'snow': {
+					const r = (2 + 6 * r1 * r1) * sz;
+					const y = wrap(y0 + (50 + 90 * r1) * sp * s * u, height + 20) - 10;
+					const x = wrap(x0 + 30 * u * Math.sin(s * (0.6 + r2) + ph) + 15 * sp * s * u, width);
+					ctx.fillStyle = col(0.45 + 0.45 * r1);
+					ctx.beginPath();
+					ctx.arc(x, y, r, 0, 7);
+					ctx.fill();
+					break;
+				}
+				case 'rain': {
+					const len = (40 + 50 * r1) * sz;
+					const vy = (1500 + 900 * r1) * sp * u;
+					const y = wrap(y0 + vy * s, height + len) - len;
+					const x = wrap(x0 + vy * s * 0.12, width);
+					ctx.strokeStyle = col(0.18 + 0.3 * r2);
+					ctx.lineWidth = (1 + r2) * sz;
+					ctx.beginPath();
+					ctx.moveTo(x, y);
+					ctx.lineTo(x + len * 0.12, y + len);
+					ctx.stroke();
+					break;
+				}
+				case 'bokeh': {
+					const r = (30 + 90 * r1) * sz;
+					const x = wrap(x0 + 25 * u * Math.sin(s * 0.2 * sp + ph), width);
+					const y = wrap(y0 - 10 * sp * s * u * (0.5 + r2), height + 2 * r) - r;
+					const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+					g.addColorStop(0, col(0.16 + 0.12 * r2));
+					g.addColorStop(0.75, col(0.1 + 0.08 * r2));
+					g.addColorStop(1, col(0));
+					ctx.fillStyle = g;
+					ctx.beginPath();
+					ctx.arc(x, y, r, 0, 7);
+					ctx.fill();
+					break;
+				}
+				case 'fireflies':
+				case 'embers': {
+					const rising = p.type === 'embers';
+					const x = wrap(x0 + 40 * u * Math.sin(s * 0.7 * sp + ph) + (rising ? 20 * u * Math.sin(s * 2 + ph) : 0), width);
+					const y = rising
+						? wrap(y0 - (60 + 120 * r1) * sp * s * u, height + 20) - 10
+						: wrap(y0 + 35 * u * Math.cos(s * 0.5 * sp + ph * 1.3), height);
+					const a = rising ? 0.5 + 0.5 * Math.sin(s * 6 + ph) : Math.max(0, Math.sin(s * (0.8 + r2) * sp + ph));
+					const r = (rising ? 2 + 2.5 * r1 : 3 + 2 * r1) * sz;
+					const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4);
+					g.addColorStop(0, col(a));
+					g.addColorStop(0.25, col(a * 0.6));
+					g.addColorStop(1, col(0));
+					ctx.fillStyle = g;
+					ctx.beginPath();
+					ctx.arc(x, y, r * 4, 0, 7);
+					ctx.fill();
+					break;
+				}
+				case 'stars': {
+					const y = y0 * 0.65;
+					const a = 0.35 + 0.65 * Math.max(0, Math.sin(s * (1 + 2 * r2) * sp + ph));
+					ctx.fillStyle = col(a);
+					ctx.beginPath();
+					ctx.arc(x0, y, (1 + 2.2 * r1 * r1) * sz, 0, 7);
+					ctx.fill();
+					break;
+				}
+				case 'petals': {
+					const y = wrap(y0 + (70 + 80 * r1) * sp * s * u, height + 40) - 20;
+					const x = wrap(x0 + 60 * u * Math.sin(s * (0.5 + 0.5 * r2) + ph) + 25 * sp * s * u, width);
+					const rot = s * (1 + r2 * 2) * sp + ph;
+					ctx.save();
+					ctx.translate(x, y);
+					ctx.rotate(rot);
+					ctx.scale(1, 0.45 + 0.4 * Math.abs(Math.sin(rot * 1.7)));
+					ctx.fillStyle = col(0.75 + 0.2 * r1);
+					ctx.beginPath();
+					ctx.ellipse(0, 0, (8 + 8 * r1) * sz, (4 + 3 * r1) * sz, 0, 0, 7);
+					ctx.fill();
+					ctx.restore();
+					break;
+				}
+				case 'bubbles': {
+					const r = (6 + 22 * r1) * sz;
+					const y = wrap(y0 - (40 + 70 * r1) * sp * s * u, height + 2 * r) - r;
+					const x = wrap(x0 + 18 * u * Math.sin(s * (0.8 + r2) + ph), width);
+					ctx.strokeStyle = col(0.35 + 0.25 * r2);
+					ctx.lineWidth = 1.6 * sz;
+					ctx.beginPath();
+					ctx.arc(x, y, r, 0, 7);
+					ctx.stroke();
+					ctx.fillStyle = col(0.35);
+					ctx.beginPath();
+					ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.18, 0, 7);
+					ctx.fill();
+					break;
+				}
+				default:
+					break;
+			}
+		}
+		ctx.restore();
+	}
+
+	/**
 	 * Builds the DOM of the words shown (one screen, or one word in the single style).
 	 * @param {Array<Record<string, any>>} words Words to show.
 	 * @param {Record<string, any> | null} screen Their screen.
@@ -261,6 +455,7 @@ export function createRenderer(container, options) {
 			img.style.transform = `translate(${m.x * 100}%, ${m.y * 100}%) scale(${m.scale})`;
 		});
 		if (reel.effects.grain > 0) drawGrain(frame);
+		drawEffects(t, frame);
 
 		// Text.
 		const hl = reel.highlight;
@@ -458,6 +653,14 @@ function injectBaseStyles(doc) {
 .qr-darken{position:absolute;inset:0;background:#000;pointer-events:none;}
 .qr-vignette{position:absolute;inset:0;pointer-events:none;}
 .qr-grain{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:overlay;pointer-events:none;}
+.qr-bloom{position:absolute;inset:0;mix-blend-mode:screen;pointer-events:none;}
+.qr-leak,.qr-rays,.qr-fog{position:absolute;inset:0;mix-blend-mode:screen;pointer-events:none;}
+.qr-rays{-webkit-mask-image:radial-gradient(ellipse 120% 90% at 18% 0%,#000 0%,transparent 75%);mask-image:radial-gradient(ellipse 120% 90% at 18% 0%,#000 0%,transparent 75%);}
+.qr-particles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+.qr-flicker{position:absolute;inset:0;background:#000;pointer-events:none;}
+.qr-bar{position:absolute;left:0;right:0;background:#000;pointer-events:none;}
+.qr-bar-top{top:0;}
+.qr-bar-bottom{bottom:0;}
 .qr-text{position:absolute;left:0;right:0;transform:translateY(-50%);display:flex;justify-content:center;pointer-events:none;}
 .qr-screen{direction:rtl;text-align:center;text-wrap:balance;font-feature-settings:normal;}
 .qr-word{display:inline-block;transform-origin:50% 55%;white-space:nowrap;}

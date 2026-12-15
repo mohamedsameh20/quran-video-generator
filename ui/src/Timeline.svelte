@@ -1,5 +1,6 @@
 <script>
 	// Scrubber: screens (text) and background shots on two rows, playhead, click/drag to seek.
+	// RTL, like the Arabic it shows: the first screen sits at the right and time runs right to left.
 	/** @type {{ reel: Record<string, any>; t: number; onseek: (t: number) => void }} */
 	let { reel, t, onseek } = $props();
 
@@ -7,20 +8,24 @@
 	let track;
 	let dragging = false;
 
+	const MOTION_NAMES = /** @type {Record<string, string>} */ ({ none: 'still' });
+
 	const pct = (/** @type {number} */ ms) => `${(ms / Math.max(1, reel.durationMs)) * 100}%`;
 
 	/** @param {PointerEvent} e */
 	function seekFrom(e) {
+		// RTL timeline (the text is Arabic): time 0 is at the right edge, so measure from there.
 		const rect = track.getBoundingClientRect();
-		const k = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+		const k = Math.min(1, Math.max(0, (rect.right - e.clientX) / rect.width));
 		onseek(k * reel.durationMs);
 	}
 
 	/** @param {KeyboardEvent} e */
 	function onkey(e) {
+		// On an RTL timeline, ArrowLeft moves forward in time (towards the left) and ArrowRight back.
 		const step = e.shiftKey ? 1000 : 100;
-		if (e.key === 'ArrowLeft') onseek(Math.max(0, t - step));
-		else if (e.key === 'ArrowRight') onseek(Math.min(reel.durationMs, t + step));
+		if (e.key === 'ArrowLeft') onseek(Math.min(reel.durationMs, t + step));
+		else if (e.key === 'ArrowRight') onseek(Math.max(0, t - step));
 		else return;
 		e.preventDefault();
 	}
@@ -28,6 +33,7 @@
 
 <div
 	class="track"
+	dir="rtl"
 	bind:this={track}
 	role="slider"
 	tabindex="0"
@@ -46,19 +52,19 @@
 >
 	<div class="row screens">
 		{#each reel.screens as screen, i (i)}
-			<div class="block" style:left={pct(screen.startMs)} style:width={pct(screen.endMs - screen.startMs)}>
+			<div class="block" class:now={t >= screen.startMs && t < screen.endMs} style:right={pct(screen.startMs)} style:width={pct(screen.endMs - screen.startMs)}>
 				<span dir="rtl">{screen.words.map((/** @type {any} */ w) => w.text).join(' ')}</span>
 			</div>
 		{/each}
 	</div>
 	<div class="row shots">
 		{#each reel.backgrounds as bg, i (i)}
-			<div class="block shot" style:left={pct(bg.startMs)} style:width={pct(bg.endMs - bg.startMs)}>
-				<span>{bg.motion}</span>
+			<div class="block shot" class:now={t >= bg.startMs && t < bg.endMs} style:right={pct(bg.startMs)} style:width={pct(bg.endMs - bg.startMs)}>
+				<span>{MOTION_NAMES[bg.motion] ?? bg.motion.replace('-', ' ')}</span>
 			</div>
 		{/each}
 	</div>
-	<div class="playhead" style:left={pct(t)}></div>
+	<div class="playhead" style:right={pct(t)}></div>
 </div>
 
 <style>
@@ -70,14 +76,17 @@
 		cursor: pointer;
 		user-select: none;
 		touch-action: none;
-		border-radius: 6px;
+		border-radius: var(--r-control);
+	}
+	.track:focus-visible {
+		outline-offset: 0;
 	}
 	.row {
 		position: relative;
-		height: 26px;
+		height: 30px;
 	}
 	.shots {
-		height: 16px;
+		height: 18px;
 	}
 	.block {
 		position: absolute;
@@ -89,19 +98,25 @@
 		overflow: hidden;
 		background: var(--panel-2);
 		border: 1px solid var(--line);
-		border-radius: 4px;
+		border-radius: var(--r-control);
 		color: var(--muted);
 		white-space: nowrap;
+		transition:
+			background-color 120ms var(--ease),
+			border-color 120ms var(--ease);
+	}
+	.block.now {
+		background: var(--accent-soft);
+		border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 	}
 	.screens .block span {
 		font-family: 'QC Scheherazade', serif;
-		font-size: 15px;
+		font-size: 16px;
 		color: var(--text);
 	}
 	.shot {
-		font-size: 10px;
+		font-size: 11px;
 		color: var(--faint);
-		background: #18191c;
 	}
 	.playhead {
 		position: absolute;

@@ -36,7 +36,7 @@ const QURAN_ALIGN_URL =
 	'https://github.com/cpfair/quran-align/releases/download/release-2016-11-24/quran-align-data-2016-11-24.zip';
 const QURAN_ALIGN_SHA256 = '5eeb045d8a7895208c94d2d7ec243567f8f550728835411527c4ffa1e789c9b7';
 const QURAN_ALIGN_ALIASES = { Husary_128kbps: { file: 'Husary_64kbps', offsetMs: 26 } };
-const REPO_DIR = process.env.QC_REPO ?? join(APP_DIR, '..', 'QuranCaption');
+export const REPO_DIR = process.env.QC_REPO ?? join(APP_DIR, '..', 'QuranCaption');
 
 /** Display names of the EveryAyah reciters. @type {Record<string, string>} */
 export const RECITER_NAMES = {
@@ -396,7 +396,7 @@ const quranAlignCache = new Map();
  * @param {string} reciter Dossier EveryAyah.
  * @returns {Promise<{ rows: Array<{ surah: number; ayah: number; segments: number[][] }>; offsetMs: number; file: string } | null>} Données, ou null si le récitateur n'est pas couvert.
  */
-async function loadQuranAlign(reciter) {
+export async function loadQuranAlign(reciter) {
 	const alias = QURAN_ALIGN_ALIASES[reciter] ?? { file: reciter, offsetMs: 0 };
 	const dir = join(CACHE_DIR, 'quran-align');
 	const jsonPath = join(dir, `${alias.file}.json`);

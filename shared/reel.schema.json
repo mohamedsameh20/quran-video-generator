@@ -101,14 +101,34 @@
 				},
 				"bed": {
 					"type": "object",
-					"description": "Generated noise under the voice. Keep it barely audible (0.03–0.08).",
+					"description": "Under the voice: generated noise (rain, pink, brown, white) or a recorded CC0 nature loop (rain-light, waves, birds…). Keep it barely audible (0.03–0.08). No music.",
 					"properties": {
 						"type": {
 							"enum": [
 								"none",
 								"rain",
 								"pink",
-								"brown"
+								"brown",
+								"white",
+								"rain-light",
+								"rain-heavy",
+								"rain-window",
+								"rain-roof",
+								"thunder",
+								"wind",
+								"wind-desert",
+								"blizzard",
+								"waves",
+								"shore",
+								"stream",
+								"river",
+								"waterfall",
+								"cave",
+								"birds",
+								"forest",
+								"night",
+								"fire",
+								"campfire"
 							],
 							"default": "none"
 						},
@@ -117,6 +137,32 @@
 							"minimum": 0,
 							"maximum": 0.3,
 							"default": 0.06
+						}
+					}
+				},
+				"reverb": {
+					"type": "object",
+					"description": "Space around the recitation. Subtle: mix 0.15–0.3; mosque or hall suit slow recitation.",
+					"properties": {
+						"type": {
+							"enum": [
+								"none",
+								"room",
+								"studio",
+								"hall",
+								"mosque",
+								"cathedral",
+								"cave",
+								"echo",
+								"canyon"
+							],
+							"default": "none"
+						},
+						"mix": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 1,
+							"default": 0.25
 						}
 					}
 				}
@@ -258,7 +304,27 @@
 						"QC Noto Kufi",
 						"QC Noto Kufi Black",
 						"QC Reem Kufi",
-						"QC Aref Ruqaa"
+						"QC Aref Ruqaa",
+						"QC Harmattan Bold",
+						"QC Mirza",
+						"QC Nastaliq",
+						"QC Ruqaa Ink",
+						"QC Reem Kufi Fun",
+						"QC Kufam",
+						"QC Rakkas",
+						"QC Lalezar",
+						"QC Katibeh",
+						"QC Marhey",
+						"QC Baloo",
+						"QC Handjet",
+						"QC Cairo",
+						"QC Beiruti",
+						"QC Fustat",
+						"QC Zain",
+						"QC Almarai",
+						"QC Vazirmatn",
+						"QC Grotesk",
+						"QC Mada"
 					],
 					"description": "Reem Kufi and Aref Ruqaa drop waqf signs and small silah letters."
 				},
@@ -424,6 +490,119 @@
 					"maximum": 1,
 					"default": 0,
 					"description": "Film grain; 0.1–0.25 reads as cinematic."
+				},
+				"particles": {
+					"type": "object",
+					"description": "Weather or light particles over the picture, under the text.",
+					"properties": {
+						"type": {
+							"enum": [
+								"none",
+								"dust",
+								"snow",
+								"rain",
+								"bokeh",
+								"fireflies",
+								"stars",
+								"petals",
+								"embers",
+								"bubbles"
+							],
+							"default": "none"
+						},
+						"amount": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 1,
+							"default": 0.5
+						},
+						"size": {
+							"type": "number",
+							"minimum": 0.3,
+							"maximum": 3,
+							"default": 1
+						},
+						"speed": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 3,
+							"default": 1
+						},
+						"color": {
+							"type": "string",
+							"pattern": "^#[0-9a-fA-F]{6}$",
+							"default": "#fff6dc"
+						}
+					}
+				},
+				"lightLeak": {
+					"type": "object",
+					"description": "Warm drifting light.",
+					"properties": {
+						"amount": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 1,
+							"default": 0
+						},
+						"color": {
+							"type": "string",
+							"pattern": "^#[0-9a-fA-F]{6}$",
+							"default": "#ff9a4d"
+						},
+						"speed": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 3,
+							"default": 1
+						}
+					}
+				},
+				"rays": {
+					"type": "object",
+					"description": "Sun rays from the top left.",
+					"properties": {
+						"amount": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 1,
+							"default": 0
+						},
+						"angle": {
+							"type": "number",
+							"minimum": -40,
+							"maximum": 60,
+							"default": 20
+						}
+					}
+				},
+				"fog": {
+					"type": "number",
+					"minimum": 0,
+					"maximum": 1,
+					"default": 0,
+					"description": "Low drifting mist."
+				},
+				"bloom": {
+					"type": "number",
+					"minimum": 0,
+					"maximum": 1,
+					"default": 0,
+					"description": "Soft glow of the bright parts of the photo."
+				},
+				"flicker": {
+					"type": "number",
+					"minimum": 0,
+					"maximum": 1,
+					"default": 0,
+					"description": "Old-film brightness flicker."
+				},
+				"letterbox": {
+					"type": "number",
+					"minimum": 0,
+					"maximum": 1,
+					"default": 0,
+					"description": "Cinema bars: 1 = 12% of the height top and bottom."
 				}
 			}
 		},

@@ -8,10 +8,11 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
-import { DEFAULT_RECITER, deepMerge, FONTS, HIGHLIGHT_STYLES, LOOKS, MOTIONS, GRADES, AUDIO_BEDS } from '../shared/reel.js';
+import { DEFAULT_RECITER, deepMerge, FONTS, HIGHLIGHT_STYLES, LOOKS, MOTIONS, GRADES, AUDIO_BEDS, PARTICLES, REVERBS } from '../shared/reel.js';
 import { planClips } from '../server/lib.mjs';
-import { APP_DIR, CACHE_DIR, cachedDownload, fetchRecitation, run, getAyahs, getWordTimings, RECITER_NAMES, searchBackgrounds } from '../server/pipeline.mjs';
+import { APP_DIR, CACHE_DIR, fetchRecitation, getAyahs, getWordTimings, RECITER_NAMES } from '../server/pipeline.mjs';
 import { validateExport } from '../server/validate.mjs';
 
 const PORT = Number(process.env.QR_PORT ?? 5177);
@@ -37,7 +38,7 @@ async function ensureServer() {
 			build.on('close', (code) => (code === 0 ? res(undefined) : rej(new Error('vite build failed'))));
 		});
 	}
-	const child = spawn(process.execPath, [join(APP_DIR, 'server', 'index.mjs')], { cwd: APP_DIR, detached: true, stdio: 'ignore' });
+	const child = spawn(process.execPath, [join(APP_DIR, 'server', 'index.mjs'), '--no-open'], { cwd: APP_DIR, detached: true, stdio: 'ignore' });
 	child.unref();
 	for (let i = 0; i < 40; i++) {
 		await new Promise((r) => setTimeout(r, 250));
@@ -77,6 +78,33 @@ function summarize(/** @type {Record<string, any>} */ reel) {
 	};
 }
 
+/**
+ * Step-by-step instructions for a Start task (kept simple: small free models must follow them).
+ * @param {Record<string, any>} task
+ */
+function taskSteps(task) {
+	const moods = task.moods.map((/** @type {any} */ m) => m.mood);
+	const queries = task.moods.flatMap((/** @type {any} */ m) => m.queries).slice(0, 6);
+	const lib = task.library ?? [];
+	return [
+		`The reel "${task.project}" is built (${task.passage}). Moods: ${moods.join(', ')}. Make it beautiful, then hand it back. Use task_id "${task.id}" and id "${task.project}".`,
+		lib.length
+			? `1. Library first: call library_photos with moods ${JSON.stringify(moods)} and look at the sheet (${lib.length} photo${lib.length > 1 ? 's' : ''}, least used first). If at least 3 fit this passage, use those and skip step 2.`
+			: '1. The library has no photos for these moods yet: go to step 2.',
+		`2. Only if you still need photos: report_progress "Searching photos", then search_backgrounds with 1–3 of: ${queries.map((q) => `"${q}"`).join(', ')}. Look at each contact sheet.`,
+		'3. review_backgrounds for EVERY photo you looked at: "approved" (real photo of nature or calm objects that fits this reel; describe what you see), "saved" (good photo but another mood: give its moods), "rejected" with a reason (people, faces, hands, silhouettes → people; paintings/drawings → artwork; building; text; busy). When unsure, reject. If you cannot see images, say so in the final summary and approve nothing you cannot see.',
+		'4. add_backgrounds with 3–6 approved photos of one mood (library ids or refs), varied shots (wide, close, light, dark). report_progress "Added N photos".',
+		task.look
+			? `5. The person chose the look "${task.look}": keep it.`
+			: '5. Choose the look with update_reel {look: …} for the passage mood: phrase (calm, no highlight), pop (gold glow), cinematic-word (dramatic), spotlight, karaoke, amiri-gold (classic), bold-kufi (strong), ruqaa (soft), golden-hour (sun rays, dust), night-sky (stars), rainy-window (rain, mist), first-snow, fireflies, misty-morning, old-film, clean-modern, bold-pop, ruqaa-ink, kufi-fun. Match weather effects to the photos (rain over rain, snow over snow). Optionally patch the font (get_reel_schema lists fonts by kind), highlight colour, grain, vignette, effects.particles, a recorded audio.bed (waves, rain-light, birds…) or a subtle audio.reverb (mix 0.15–0.3). Dark photos suit light text; bright busy photos need effects.darken or vignette. No boxes behind words. report_progress with your choice.',
+		task.taste?.length ? `   The person's taste, learned from their own edits (follow it unless it clearly does not fit): ${task.taste.join('; ')}.` : '',
+		'6. render_stills and look at the frames: text readable over the photo, nothing cut off. Fix with update_reel if needed (effects.darken, vignette, a smaller sizePct).',
+		'7. finish_start with a short summary of what you chose. Do NOT export: the person reviews the reel first. Then call wait_for_start again.'
+	]
+		.filter(Boolean)
+		.join('\n');
+}
+
 // ───────────── tools ─────────────
 
 const RANGE = {
@@ -87,7 +115,7 @@ const RANGE = {
 const RECITER = { type: 'string', description: `EveryAyah folder, default ${DEFAULT_RECITER} (Al-Hussary). Known: ${Object.keys(RECITER_NAMES).join(', ')}` };
 const ID = { type: 'string', description: 'Project id (from create_reel or list_reels)' };
 
-const TOOLS = [
+export const TOOLS = [
 	{
 		name: 'get_ayahs',
 		description: 'Display words (QPC Hafs mushaf, what the reel shows) and English translation of an ayah range. Use it to pick a meaningful 15–30 s passage.',
@@ -126,46 +154,80 @@ const TOOLS = [
 	{
 		name: 'search_backgrounds',
 		description:
-			'Searches portrait background photos: Openverse by default (CC0/public domain, no key, no attribution), or Pexels/Pixabay when their key is set. Results whose tags mention people are dropped, and a thumbnail of each result is returned in order: LOOK at every one: use only real photos (no paintings, artworks or museum objects) with no people, faces, silhouettes or hands; tags often miss them. Pass the chosen download_url values to create_reel.',
+			'Searches portrait photos (Openverse, CC0/public domain, no key). Returns ONE numbered contact sheet image plus the list: each photo has a ref ("s3-5"). Photos rejected before are already left out; photos already in the library are marked. LOOK at the sheet, then give EVERY photo you looked at a verdict with review_backgrounds.',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				query: { type: 'string', description: 'Mood in plain words: misty forest, rain window, autumn road, night sky, calm sea, desert dunes, old lamp…' },
-				per_page: { type: 'integer', description: 'Default 8' },
-				source: { type: 'string', enum: ['openverse', 'pexels', 'pixabay'] }
+				per_page: { type: 'integer', description: 'Default 8 (one 4×2 sheet)' }
 			},
 			required: ['query']
 		},
 		run: async (/** @type {any} */ a) => {
-			const result = await searchBackgrounds({ per_page: 8, ...a, kind: 'photo', orientation: 'portrait' });
-			/** @type {string[]} */
-			const images = [];
-			for (const item of result.items) {
-				try {
-					// The full image when the preview fails: the agent must see every result it may use.
-					const thumb = await cachedDownload(String(item.preview)).catch(() => cachedDownload(String(item.download_url)));
-					const { stdout } = await run('ffmpeg', ['-v', 'error', '-i', thumb.path, '-vf', 'scale=220:-2', '-frames:v', '1', '-q:v', '5', '-f', 'mjpeg', '-']);
-					images.push(stdout.toString('base64'));
-					item.thumbnail_index = images.length;
-				} catch {
-					item.thumbnail_index = null;
+			const result = await call('/api/photos/search?sheet=1', { method: 'POST', json: { query: a.query, per_page: a.per_page ?? 8 } });
+			const { sheet, ...rest } = result;
+			return {
+				...rest,
+				items: rest.items.map((/** @type {any} */ i) => ({ ref: i.ref, number: i.number, status: i.status, size: `${i.width}×${i.height}`, tags: i.tags })),
+				next: 'Look at the sheet (numbers are top-left). Call review_backgrounds with a verdict for every number.',
+				images: sheet ? [sheet] : []
+			};
+		}
+	},
+	{
+		name: 'review_backgrounds',
+		description:
+			'Records your verdict for photos you looked at (search refs like "s3-5", or library ids). verdict: "approved" (good for this reel), "saved" (good photo, but another mood: give its moods), "rejected" (reason: people, artwork, building, text, busy, animal, low-quality, off-topic). Approved/saved photos are downloaded into the library under a name made from your description. Review every photo you looked at, also the ones you reject: rejected photos never come back.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				photos: {
+					type: 'array',
+					items: {
+						type: 'object',
+						properties: {
+							ref: { type: 'string', description: 'Search ref ("s3-5") or library id' },
+							verdict: { type: 'string', enum: ['approved', 'saved', 'rejected'] },
+							reason: { type: 'string', description: 'For rejected: people | artwork | building | text | busy | animal | low-quality | off-topic' },
+							description: { type: 'string', description: 'What you see, in English, 5–15 words: "storm clouds over green hills and a dirt road". Required for approved/saved.' },
+							moods: { type: 'array', items: { type: 'string' }, description: 'mercy, hope, paradise, warning, night, hereafter, creation, calm' },
+							tags: { type: 'array', items: { type: 'string' } },
+							shot: { type: 'string', enum: ['wide', 'close'] }
+						},
+						required: ['ref', 'verdict']
+					}
 				}
-			}
-			return { ...result, images };
+			},
+			required: ['photos']
+		},
+		run: async (/** @type {any} */ a) => {
+			const photos = a.photos.map((/** @type {any} */ p) => (String(p.ref).startsWith('s') ? p : { ...p, id: p.ref, ref: undefined }));
+			return call('/api/photos/review', { method: 'POST', json: { photos, by: 'agent' } });
+		}
+	},
+	{
+		name: 'library_photos',
+		description: 'Photos already in the local library for some moods (approved or saved, least used first), as one contact sheet labelled L1, L2… with their ids and descriptions. Check these before searching the web.',
+		inputSchema: { type: 'object', properties: { moods: { type: 'array', items: { type: 'string' } }, limit: { type: 'integer', description: 'Default 8' } }, required: ['moods'] },
+		run: async (/** @type {any} */ a) => {
+			const { sheet, ...rest } = await call(`/api/photos/library?sheet=1&limit=${a.limit ?? 8}&moods=${encodeURIComponent(a.moods.join(','))}`);
+			return { ...rest, images: sheet ? [sheet] : [] };
 		}
 	},
 	{
 		name: 'get_reel_schema',
-		description: 'The reel.json format (JSON Schema) plus the allowed fonts, looks, highlight styles, motions, grades and audio beds. Read it before update_reel.',
+		description: 'The reel.json format (JSON Schema) plus the allowed fonts, looks, highlight styles, motions, grades, audio beds, reverbs and particles. Read it before update_reel.',
 		inputSchema: { type: 'object', properties: {} },
 		run: async () => ({
 			schema: JSON.parse(await readFile(join(APP_DIR, 'shared', 'reel.schema.json'), 'utf8')),
-			fonts: FONTS.map((f) => ({ family: f.family, kind: f.kind, waqf_marks: f.marks })),
+			fonts: FONTS.map((f) => ({ family: f.family, kind: f.kind, waqf_marks: f.marks, colour_font: Boolean(f.color) })),
 			looks: Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, v.label])),
 			highlight_styles: HIGHLIGHT_STYLES,
 			motions: MOTIONS,
 			grades: GRADES,
-			audio_beds: AUDIO_BEDS
+			audio_beds: AUDIO_BEDS,
+			reverbs: Object.fromEntries(Object.entries(REVERBS).map(([k, v]) => [k, v.label])),
+			particles: Object.fromEntries(Object.entries(PARTICLES).map(([k, v]) => [k, v.label]))
 		})
 	},
 	{
@@ -204,6 +266,48 @@ const TOOLS = [
 		}
 	},
 	{
+		name: 'wait_for_start',
+		description:
+			'Waits (about 50 s) for the person to press Start in the browser mushaf. Returns a task (a reel already built: recitation, timings, screens) with steps to finish it: pick and review photos, choose the look, check frames, then finish_start. Returns {task: null} when nothing came: call it again. After "run the app", keep calling it.',
+		inputSchema: { type: 'object', properties: {} },
+		run: async () => {
+			const { task } = await call('/api/agent/next?wait=50');
+			if (!task) return { task: null, next: 'Nothing yet. Call wait_for_start again.' };
+			return { task, steps: taskSteps(task) };
+		}
+	},
+	{
+		name: 'report_progress',
+		description: 'Shows a short step message in the browser while you work on a Start task (e.g. "Reviewing 8 rain photos").',
+		inputSchema: { type: 'object', properties: { task_id: { type: 'string' }, message: { type: 'string' } }, required: ['task_id', 'message'] },
+		run: (/** @type {any} */ a) => call(`/api/agent/tasks/${encodeURIComponent(a.task_id)}/progress`, { method: 'POST', json: { message: a.message } })
+	},
+	{
+		name: 'finish_start',
+		description: 'Ends a Start task: the browser opens the reel in the editor for the person to review. Give a one-paragraph summary of your choices (photos, font, highlight, effects).',
+		inputSchema: { type: 'object', properties: { task_id: { type: 'string' }, summary: { type: 'string' } }, required: ['task_id', 'summary'] },
+		run: async (/** @type {any} */ a) => ({ ...(await call(`/api/agent/tasks/${encodeURIComponent(a.task_id)}/done`, { method: 'POST', json: { summary: a.summary } })), next: 'Call wait_for_start again for the next Start.' })
+	},
+	{
+		name: 'fail_start',
+		description: 'Gives up a Start task with the reason (the reel stays saved; the person finishes it by hand).',
+		inputSchema: { type: 'object', properties: { task_id: { type: 'string' }, reason: { type: 'string' } }, required: ['task_id', 'reason'] },
+		run: (/** @type {any} */ a) => call(`/api/agent/tasks/${encodeURIComponent(a.task_id)}/fail`, { method: 'POST', json: { reason: a.reason } })
+	},
+	{
+		name: 'add_backgrounds',
+		description: 'Puts library photos into a reel (library ids like "img-…", or refs of search photos you approved with review_backgrounds); they are cut on screen changes and named after their description. replace=true drops the current ones. Use 3–6 photos of one mood.',
+		inputSchema: {
+			type: 'object',
+			properties: { id: ID, photos: { type: 'array', items: { type: 'string' } }, replace: { type: 'boolean' } },
+			required: ['id', 'photos']
+		},
+		run: async (/** @type {any} */ a) => {
+			const result = await call(`/api/projects/${a.id}/photos`, { method: 'POST', json: { photos: a.photos, replace: a.replace } });
+			return { id: a.id, added: result.added, photos: result.photos, check: result.check, backgrounds: result.reel.backgrounds };
+		}
+	},
+	{
 		name: 'list_reels',
 		description: 'Projects on disk, newest first.',
 		inputSchema: { type: 'object', properties: {} },
@@ -221,7 +325,7 @@ const TOOLS = [
 	{
 		name: 'update_reel',
 		description:
-			'Changes a reel: `look` applies a look first, then `patch` is deep-merged (objects merge, arrays replace). Examples: {"text":{"font":"QC Amiri Quran","sizePct":6.2}}, {"highlight":{"style":"spotlight"}}, {"effects":{"grain":0.2,"vignette":0.5}}, {"frame":{"enabled":true}}, {"audio":{"bed":{"type":"rain","volume":0.05}}}. The editor shows the change on reload.',
+			'Changes a reel: `look` applies a look first, then `patch` is deep-merged (objects merge, arrays replace). Examples: {"text":{"font":"QC Amiri Quran","sizePct":6.2}}, {"highlight":{"style":"spotlight"}}, {"effects":{"grain":0.2,"vignette":0.5}}, {"frame":{"enabled":true}}, {"audio":{"bed":{"type":"waves","volume":0.05},"reverb":{"type":"mosque","mix":0.2}}}, {"effects":{"particles":{"type":"snow","amount":0.4},"rays":{"amount":0.4}}}. The editor shows the change on reload.',
 		inputSchema: { type: 'object', properties: { id: ID, look: { type: 'string', enum: Object.keys(LOOKS) }, patch: { type: 'object' } }, required: ['id'] },
 		run: async (/** @type {any} */ a) => {
 			if (a.look) await call(`/api/projects/${a.id}/look`, { method: 'POST', json: { look: a.look } });
@@ -331,5 +435,8 @@ async function handleLine(line) {
 	send({ id, error: { code: -32601, message: `Method not found: ${method}` } });
 }
 
-createInterface({ input: process.stdin }).on('line', (line) => void handleLine(line));
-console.error(`[quran-reels-mcp] ready; app=${BASE} cache=${CACHE_DIR}`);
+// Run as a stdio MCP server only when started directly (mcp/cli.mjs imports TOOLS instead).
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	createInterface({ input: process.stdin }).on('line', (line) => void handleLine(line));
+	console.error(`[quran-reels-mcp] ready; app=${BASE} cache=${CACHE_DIR}`);
+}

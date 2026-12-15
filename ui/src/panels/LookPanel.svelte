@@ -16,7 +16,7 @@
 	<p class="hint">A look sets the font, size, highlight, grade and frame in one click. Text and timing stay.</p>
 	<div class="looks">
 		{#each Object.entries(LOOKS) as [name, look] (name)}
-			<button class:selected={reel.look === name} onclick={() => apply(name)}>
+			<button class="choice look" class:selected={reel.look === name} aria-pressed={reel.look === name} onclick={() => apply(name)}>
 				<span class="sample" dir="rtl" style:font-family={`"${look.text?.font ?? 'QC Scheherazade'}"`}>
 					{reel.screens[0]?.words[0]?.text ?? 'بِسۡمِ'}
 				</span>
@@ -24,33 +24,29 @@
 			</button>
 		{/each}
 	</div>
-	<p class="hint">Some looks also change how the ayahs split into screens (Text → Phrase length).</p>
+	<p class="hint">Some looks also change how the ayahs split into screens (Phrase length, in the Text tab).</p>
 </section>
 
 <style>
 	.looks {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 6px;
+		gap: 8px;
 	}
-	.looks button {
+	.look {
 		display: grid;
-		gap: 6px;
-		padding: 6px 8px 8px;
-		background: var(--bg);
-	}
-	.selected {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
+		gap: 2px;
+		padding: 10px 8px 9px;
+		text-align: center;
 	}
 	.sample {
-		font-size: 24px;
-		line-height: 2;
-		height: 48px;
+		font-size: 26px;
+		line-height: 1.8;
+		height: 47px;
 		overflow: hidden;
 	}
 	.name {
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--muted);
 	}
 </style>

@@ -1,6 +1,7 @@
 <script>
-	import { FONTS, resplitScreens } from '../../../shared/reel.js';
+	import { FONT_KINDS, FONTS, resplitScreens } from '../../../shared/reel.js';
 	import Color from '../controls/Color.svelte';
+	import SectionHead from '../controls/SectionHead.svelte';
 	import Slider from '../controls/Slider.svelte';
 	import Toggle from '../controls/Toggle.svelte';
 
@@ -16,6 +17,10 @@
 		reel.backgrounds = next.backgrounds;
 	}
 
+	const groups = Object.entries(FONT_KINDS)
+		.map(([kind, label]) => ({ kind, label, fonts: FONTS.filter((f) => f.kind === kind) }))
+		.filter((g) => g.fonts.length);
+
 	const sample = $derived(
 		reel.screens[0]?.words
 			.slice(0, 3)
@@ -25,28 +30,33 @@
 </script>
 
 <section class="group">
-	<h3>Font</h3>
+	<SectionHead title="Font" {reel} paths={['text.font']} />
+	<p class="hint">{FONTS.length} fonts. Fonts marked "no waqf marks" hide the small stop signs and silah letters; use a naskh font when those matter.</p>
 	<div class="fonts" role="radiogroup" aria-label="Font">
-		{#each FONTS as font (font.family)}
-			<button
-				class="font"
-				class:selected={reel.text.font === font.family}
-				role="radio"
-				aria-checked={reel.text.font === font.family}
-				onclick={() => (reel.text.font = font.family)}
-			>
-				<span class="sample" dir="rtl" style:font-family={`"${font.family}"`}>{sample}</span>
-				<span class="name">
-					{font.family.replace(/^QC /, '')}
-					{#if !font.marks}<span class="warn" title="Drops waqf signs and small silah letters">no waqf marks</span>{/if}
-				</span>
-			</button>
+		{#each groups as g (g.kind)}
+			<h4>{g.label}</h4>
+			{#each g.fonts as font (font.family)}
+				<button
+					class="choice font"
+					class:selected={reel.text.font === font.family}
+					role="radio"
+					aria-checked={reel.text.font === font.family}
+					onclick={() => (reel.text.font = font.family)}
+				>
+					<span class="name">
+						{font.family.replace(/^QC /, '')}
+						{#if font.color}<em class="note" title="A colour font: its own colours replace the text colour">colour font</em>{/if}
+						{#if !font.marks}<em title="Drops waqf signs and small silah letters">no waqf marks</em>{/if}
+					</span>
+					<span class="sample" dir="rtl" style:font-family={`"${font.family}"`}>{sample}</span>
+				</button>
+			{/each}
 		{/each}
 	</div>
 </section>
 
 <section class="group">
-	<h3>Size and position</h3>
+	<SectionHead title="Size and position" {reel} paths={['text.sizePct', 'text.yPct', 'text.widthPct', 'text.lineHeight', 'text.wordSpacingEm']} />
 	<Slider label="Size" bind:value={reel.text.sizePct} min={3} max={12} step={0.1} digits={1} unit="%" />
 	<Slider label="Vertical" bind:value={reel.text.yPct} min={15} max={85} step={0.5} digits={1} unit="%" />
 	<Slider label="Width" bind:value={reel.text.widthPct} min={50} max={98} step={1} unit="%" />
@@ -56,7 +66,7 @@
 </section>
 
 <section class="group">
-	<h3>Colour and shadow</h3>
+	<SectionHead title="Colour and shadow" {reel} paths={['text.color', 'text.shadow']} />
 	<Color label="Text" bind:value={reel.text.color} />
 	<Color label="Shadow" bind:value={reel.text.shadow.color} />
 	<Slider label="Shadow blur" bind:value={reel.text.shadow.blur} min={0} max={60} step={1} unit="px" />
@@ -64,7 +74,7 @@
 </section>
 
 <section class="group">
-	<h3>Phrases</h3>
+	<SectionHead title="Phrases" {reel} paths={['split.maxChars', 'text.fadeMs', 'text.fadeOutMs', 'text.ayahNumber']} onreset={() => resplit(reel.split.maxChars)} />
 	<div class="field">
 		<label for="phrase-length">Phrase length</label>
 		<input
@@ -88,7 +98,7 @@
 </section>
 
 <section class="group">
-	<h3>Labels</h3>
+	<SectionHead title="Labels" {reel} paths={['labels.reciter.show', 'labels.reciter.sizePct', 'labels.reciter.yPct', 'labels.surah.show', 'labels.surah.sizePct', 'labels.surah.yPct']} />
 	<Toggle label="Reciter" bind:checked={reel.labels.reciter.show} />
 	{#if reel.labels.reciter.show}
 		<div class="field">
@@ -118,32 +128,44 @@
 	}
 	.font {
 		display: grid;
-		gap: 2px;
-		text-align: right;
-		padding: 8px 12px;
-		background: var(--bg);
+		grid-template-columns: 104px minmax(0, 1fr);
+		align-items: center;
+		gap: 10px;
+		padding: 6px 12px;
+		text-align: left;
 	}
 	.font.selected {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
+		box-shadow: none;
+		background: var(--accent-soft);
 	}
 	.sample {
-		font-size: 26px;
-		line-height: 1.6;
+		font-size: 24px;
+		line-height: 1.7;
+		text-align: right;
 		white-space: nowrap;
 		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.name {
-		text-align: left;
-		font-size: 11px;
+		display: grid;
+		font-size: 12.5px;
 		color: var(--muted);
-		display: flex;
-		gap: 8px;
-		align-items: center;
 	}
-	.warn {
-		color: var(--danger);
+	h4 {
+		margin: 10px 0 2px;
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	h4:first-child {
+		margin-top: 0;
+	}
+	.name em.note {
+		color: var(--accent);
+	}
+	.name em {
+		font-style: normal;
+		font-size: 11.5px;
+		color: var(--warn);
 	}
 	input:not([type]) {
 		min-width: 0;

@@ -2,23 +2,16 @@
 // in Chromium, pipes JPEG frames to FFmpeg with the audio chain, then writes the post kit
 // (cover.jpg + caption.txt).
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { checkReel } from '../shared/reel.js';
-import { buildAudioFilter } from './audio.mjs';
+import { buildAudioFilter, writeImpulse } from './audio.mjs';
+import { findChromium } from './chromium.mjs';
 import { buildPostCaption } from './lib.mjs';
 import { loadReel, projectDir } from './reels.mjs';
 
-const CHROMIUM_CANDIDATES = [
-	process.env.QR_CHROMIUM,
-	'/etc/profiles/per-user/mohamed/bin/chromium',
-	'/run/current-system/sw/bin/chromium',
-	'/usr/bin/chromium',
-	'/usr/bin/chromium-browser',
-	'/usr/bin/google-chrome'
-].filter(Boolean);
+
 
 const CAPTURE_PAGES = Number(process.env.QR_CAPTURE_PAGES ?? 2);
 
@@ -27,7 +20,8 @@ let browser = null;
 
 async function getBrowser() {
 	if (browser?.isConnected()) return browser;
-	const executablePath = CHROMIUM_CANDIDATES.find((p) => existsSync(/** @type {string} */ (p)));
+	const executablePath = findChromium();
+	if (!executablePath) throw new Error('No Chromium or Chrome found. Run "npx playwright install chromium" or set QR_CHROMIUM to the browser path.');
 	const args = ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb', '--hide-scrollbars'];
 	// GPU compositing makes frame capture 2–3× faster (Iris Xe: ~95 ms instead of ~230 ms per frame).
 	if (process.env.QR_GPU !== '0') args.push('--enable-gpu', '--use-angle=vulkan', '--ignore-gpu-blocklist');
@@ -119,7 +113,8 @@ export async function renderReel(baseUrl, id, options = {}) {
 	const frames = Math.ceil((reel.durationMs / 1000) * fps);
 	const video = join(out, 'reel.mp4');
 	const tmpVideo = join(out, `reel.${process.pid}.tmp.mp4`);
-	const audio = buildAudioFilter(reel, 1);
+	const irPath = await writeImpulse(reel.audio.reverb?.type ?? 'none', join(out, 'reverb-ir.wav'));
+	const audio = buildAudioFilter(reel, 1, { irPath: irPath ?? undefined });
 	const started = Date.now();
 
 	// Two pages capture alternate frames: capture waits on the GPU readback, so they overlap.
@@ -133,6 +128,7 @@ export async function renderReel(baseUrl, id, options = {}) {
 			'-v', 'error', '-y',
 			'-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
 			'-i', join(dir, reel.audio.src),
+			...audio.inputs.flat(),
 			'-filter_complex', audio.filter,
 			'-map', '0:v', '-map', `[${audio.label}]`,
 			// CRF 20 with a 12 Mbit/s cap: grain alone would push it past 25 Mbit/s.

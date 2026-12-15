@@ -14,7 +14,8 @@ export default defineConfig({
 		rolldownOptions: {
 			input: {
 				editor: resolve(root, 'index.html'),
-				render: resolve(root, 'render.html')
+				render: resolve(root, 'render.html'),
+				design: resolve(root, 'design.html')
 			}
 		}
 	},

@@ -1,21 +1,134 @@
+/* App theme "Lapis" (approved 2026-12-15 on /design.html).
+   Colour comes from mushaf illumination without the gold: one accent pigment (lapis by default,
+   malachite or carnelian by choice: data-accent on <html>, qr.accent), cool paper greys,
+   ink-blue text. Light is the default (data-theme, qr.theme). Type: Readex Pro, drawn for
+   Arabic and Latin together. The Quran itself stays in its mushaf fonts. */
+
+@font-face {
+	font-family: 'Readex Pro';
+	src: url('/assets/fonts/ReadexPro-VF.ttf') format('truetype');
+	font-weight: 160 700;
+	font-display: swap;
+}
+
+/* Used by the printed mushaf page (running header, folio). */
+@font-face {
+	font-family: 'Scheherazade UI';
+	src: url('/assets/fonts/ScheherazadeNew-Regular.ttf') format('truetype');
+	font-display: swap;
+}
+
 :root {
-	--bg: #101113;
-	--panel: #16171a;
-	--panel-2: #1c1d21;
-	--line: #2a2b30;
-	--text: #e8e6e3;
-	--muted: #9b9ba1;
-	--faint: #6b6b72;
-	--accent: #f2b544;
-	--accent-ink: #1a1405;
-	--danger: #f07167;
-	--ok: #7bd389;
-	--radius: 8px;
-	color-scheme: dark;
-	font-family: system-ui, 'Noto Sans', sans-serif;
-	font-size: 13px;
+	--font-ui: 'Readex Pro', system-ui, sans-serif;
+	--r-control: 5px;
+	--r-panel: 10px;
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+	--bg: #f1f3f7;
+	--panel: #ffffff;
+	--panel-2: #e9ecf2;
+	--hover: #e1e5ee;
+	--line: #d6dbe5;
+	--line-strong: #b7bfcf;
+	--text: #141a2b;
+	--muted: #4f5870;
+	--faint: #858da3;
+	--accent: #2443b5;
+	--accent-hover: #1c3697;
+	--accent-ink: #ffffff;
+	--accent-soft: #e3e8fa;
+	--danger: #b4302a;
+	--ok: #1d7a4f;
+	--warn: #9a5a06;
+	--ok-bg: #e7f4ed;
+	--ok-line: #b4dcc6;
+	--err-bg: #fbeceb;
+	--err-line: #efc3bf;
+	--warn-bg: #fdf3e3;
+	--warn-line: #ecd3a6;
+	--shadow: 0 12px 32px rgba(20, 26, 43, 0.14);
+	--mushaf-sel: rgba(36, 67, 181, 0.17);
+	--mushaf-sel-edge: rgba(36, 67, 181, 0.28);
+	--mushaf-hover: rgba(36, 67, 181, 0.08);
+	--mushaf-sel-ink: #13245e;
+
+	color-scheme: light;
+	font-family: var(--font-ui);
+	font-size: 13.5px;
+	font-weight: 380;
 	color: var(--text);
 	background: var(--bg);
+}
+
+:root[data-theme='dark'] {
+	--bg: #10131c;
+	--panel: #171b27;
+	--panel-2: #1f2432;
+	--hover: #272d3d;
+	--line: #2a3042;
+	--line-strong: #3b4359;
+	--text: #e8eaf1;
+	--muted: #a3aabd;
+	--faint: #6d7489;
+	--accent: #8aa0ff;
+	--accent-hover: #a4b5ff;
+	--accent-ink: #0d1330;
+	--accent-soft: rgba(138, 160, 255, 0.14);
+	--danger: #f08a80;
+	--ok: #6fd19c;
+	--warn: #f0c070;
+	--ok-bg: #13251d;
+	--ok-line: #24513a;
+	--err-bg: #2a1517;
+	--err-line: #5c2a2c;
+	--warn-bg: #2a2113;
+	--warn-line: #5a4520;
+	--shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+	/* The mushaf page stays paper in dark mode, so its selection keeps the light values. */
+	--mushaf-sel: rgba(36, 67, 181, 0.2);
+	--mushaf-sel-edge: rgba(36, 67, 181, 0.32);
+	--mushaf-hover: rgba(36, 67, 181, 0.09);
+	color-scheme: dark;
+}
+
+/* Other pigments. */
+:root[data-accent='malachite'] {
+	--accent: #146c52;
+	--accent-hover: #0f5842;
+	--accent-soft: #e0f1ea;
+	--mushaf-sel: rgba(20, 108, 82, 0.17);
+	--mushaf-sel-edge: rgba(20, 108, 82, 0.28);
+	--mushaf-hover: rgba(20, 108, 82, 0.08);
+	--mushaf-sel-ink: #0b3b2c;
+}
+:root[data-theme='dark'][data-accent='malachite'] {
+	--accent: #5fd0a8;
+	--accent-hover: #7fdcbb;
+	--accent-ink: #062018;
+	--accent-soft: rgba(95, 208, 168, 0.14);
+	--mushaf-sel: rgba(20, 108, 82, 0.2);
+	--mushaf-sel-edge: rgba(20, 108, 82, 0.32);
+	--mushaf-hover: rgba(20, 108, 82, 0.09);
+}
+:root[data-accent='carnelian'] {
+	--accent: #a8341f;
+	--accent-hover: #8c2a18;
+	--accent-soft: #f8e6e1;
+	--danger: #8f1d4a;
+	--mushaf-sel: rgba(168, 52, 31, 0.15);
+	--mushaf-sel-edge: rgba(168, 52, 31, 0.26);
+	--mushaf-hover: rgba(168, 52, 31, 0.07);
+	--mushaf-sel-ink: #5a1a0e;
+}
+:root[data-theme='dark'][data-accent='carnelian'] {
+	--accent: #ff9a7f;
+	--accent-hover: #ffb39e;
+	--accent-ink: #2a0d06;
+	--accent-soft: rgba(255, 154, 127, 0.14);
+	--danger: #f28ab0;
+	--mushaf-sel: rgba(168, 52, 31, 0.18);
+	--mushaf-sel-edge: rgba(168, 52, 31, 0.3);
+	--mushaf-hover: rgba(168, 52, 31, 0.08);
 }
 
 * {
@@ -29,85 +142,156 @@ body,
 	height: 100%;
 }
 
+/* ───── controls ───── */
 button {
 	font: inherit;
+	font-weight: 400;
 	color: var(--text);
-	background: var(--panel-2);
+	background: var(--panel);
 	border: 1px solid var(--line);
-	border-radius: 6px;
-	padding: 6px 10px;
+	border-radius: var(--r-control);
+	padding: 7px 12px;
 	cursor: pointer;
-	transition: background-color 120ms ease, border-color 120ms ease;
+	transition:
+		background-color 120ms var(--ease),
+		border-color 120ms var(--ease),
+		color 120ms var(--ease),
+		transform 80ms var(--ease);
 }
-
 button:hover:not(:disabled) {
-	border-color: #3a3b42;
-	background: #222328;
+	border-color: var(--line-strong);
+	background: var(--hover);
 }
-
+button:active:not(:disabled) {
+	transform: translateY(1px);
+}
 button:disabled {
 	opacity: 0.5;
 	cursor: default;
 }
-
 button.primary {
 	background: var(--accent);
 	color: var(--accent-ink);
 	border-color: var(--accent);
-	font-weight: 600;
+	font-weight: 520;
 }
-
 button.primary:hover:not(:disabled) {
-	background: #f6c461;
-	border-color: #f6c461;
+	background: var(--accent-hover);
+	border-color: var(--accent-hover);
 }
-
 button.ghost {
 	background: transparent;
 	border-color: transparent;
 }
+button.ghost:hover:not(:disabled) {
+	background: var(--hover);
+	border-color: transparent;
+}
+button.icon {
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	display: inline-grid;
+	place-items: center;
+	color: var(--muted);
+}
+button.icon:hover:not(:disabled) {
+	color: var(--text);
+}
+button.with-icon {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+button.danger {
+	color: var(--danger);
+}
+button.danger:hover:not(:disabled) {
+	border-color: var(--danger);
+	background: var(--err-bg);
+}
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
+/* A file input dressed as a button: <label class="filebutton">Add <input type="file"></label>. */
+label.filebutton {
+	position: relative;
+	overflow: hidden;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	justify-self: start;
+	cursor: pointer;
+	border: 1px solid var(--line);
+	border-radius: var(--r-control);
+	padding: 7px 12px;
+	background: var(--panel);
+	transition:
+		background-color 120ms var(--ease),
+		border-color 120ms var(--ease);
+}
+label.filebutton:hover {
+	border-color: var(--line-strong);
+	background: var(--hover);
+}
+label.filebutton.small {
+	padding: 3px 9px;
+	font-size: 12px;
+	color: var(--muted);
+}
+label.filebutton input[type='file'] {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+label.filebutton:focus-within {
 	outline: 2px solid var(--accent);
-	outline-offset: 1px;
+	outline-offset: 2px;
 }
 
 input,
 select,
 textarea {
 	font: inherit;
+	font-weight: 400;
 	color: var(--text);
-	background: var(--bg);
+	background: var(--panel);
 	border: 1px solid var(--line);
-	border-radius: 6px;
-	padding: 5px 8px;
+	border-radius: var(--r-control);
+	padding: 6px 9px;
 }
-
+input:hover,
+select:hover {
+	border-color: var(--line-strong);
+}
 input[type='range'] {
 	padding: 0;
 	border: 0;
 	background: transparent;
 	accent-color: var(--accent);
 }
-
+input[type='checkbox'] {
+	accent-color: var(--accent);
+}
 input[type='color'] {
 	padding: 0;
-	width: 28px;
-	height: 28px;
-	border-radius: 6px;
+	width: 30px;
+	height: 30px;
 	cursor: pointer;
 }
 
-.field {
-	display: grid;
-	grid-template-columns: 92px 1fr auto;
-	align-items: center;
-	gap: 10px;
-	min-height: 30px;
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
 }
 
+/* ───── panel layout ───── */
+.field {
+	display: grid;
+	grid-template-columns: 92px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+	min-height: 32px;
+}
 .field > label,
 .field > .label {
 	color: var(--muted);
@@ -116,25 +300,87 @@ input[type='color'] {
 .group {
 	display: grid;
 	gap: 6px;
-	padding: 14px 16px;
+	padding: 16px 18px;
 	border-bottom: 1px solid var(--line);
 }
-
 .group h3 {
 	margin: 0 0 4px;
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--faint);
+	font-size: 13.5px;
+	font-weight: 560;
+	color: var(--text);
 }
 
 .hint {
-	color: var(--faint);
-	font-size: 12px;
-	line-height: 1.4;
+	color: var(--muted);
+	font-size: 12.5px;
+	line-height: 1.5;
+}
+.group .hint {
+	margin: 2px 0;
 }
 
 .mono {
 	font-variant-numeric: tabular-nums;
+}
+
+/* Choice cards (looks, fonts, highlight styles, noise beds): accent ring when chosen. */
+.choice {
+	background: var(--panel);
+}
+.choice.selected {
+	border-color: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent);
+}
+.choice.selected .name {
+	color: var(--accent);
+}
+
+/* Messages: what happened, then what to do. */
+.banner {
+	margin: 0;
+	padding: 10px 14px;
+	border-radius: var(--r-panel);
+	border: 1px solid var(--line);
+	line-height: 1.45;
+}
+.banner.ok {
+	background: var(--ok-bg);
+	border-color: var(--ok-line);
+}
+.banner.ok a {
+	color: var(--ok);
+	font-weight: 520;
+}
+.banner.warn {
+	background: var(--warn-bg);
+	border-color: var(--warn-line);
+}
+.banner.error {
+	background: var(--err-bg);
+	border-color: var(--err-line);
+	color: var(--danger);
+}
+
+.spin {
+	width: 13px;
+	height: 13px;
+	border-radius: 50%;
+	border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+	border-top-color: currentColor;
+	animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 1ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 1ms !important;
+	}
 }

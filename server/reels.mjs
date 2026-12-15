@@ -137,8 +137,42 @@ export function segmentationToScreens(segmentation, displayWords) {
 }
 
 /**
+ * Adds background images to a reel (imported into media/) and cuts them again on screen changes.
+ * @param {string} id Project id.
+ * @param {Array<string | { path: string; name: string }>} sources Paths or URLs of still images,
+ *   or library files with a descriptive name (the project copy is media/bg-<name>.<ext>).
+ * @param {{ replace?: boolean }} [options] replace: drop the reel's current backgrounds.
+ * @returns {Promise<{ reel: Record<string, any>; check: ReturnType<typeof checkReel>; added: string[] }>}
+ */
+export async function addBackgrounds(id, sources, options = {}) {
+	const reel = await loadReel(id);
+	const dir = projectDir(id);
+	/** @type {string[]} */
+	const kept = options.replace ? [] : [...new Set((reel.backgrounds ?? []).map((/** @type {any} */ b) => b.src))];
+	const added = [];
+	const warnings = [];
+	for (const entry of sources) {
+		const source = typeof entry === 'string' ? entry : entry.path;
+		const ext = extname(source.split('?')[0]).toLowerCase();
+		if (ext && !IMAGE_EXT.has(ext)) throw new Error(`Only still images are supported as backgrounds for now: ${basename(source)}`);
+		const name = typeof entry === 'string' ? `bg-${Date.now().toString(36)}-${added.length + 1}` : `bg-${entry.name}`;
+		const src = kept.includes(`media/${name}${ext}`) ? `media/${name}${ext}` : await importMedia(id, source, name);
+		added.push(src);
+		const upscale = await coverUpscale(join(dir, src), 1080, 1920);
+		if (upscale > 1.25) warnings.push(`${src} is small: stretched ${upscale.toFixed(1)}× to fill the frame, it will look soft.`);
+	}
+	reel.backgrounds = planShots(reel.screens, reel.durationMs, [...new Set([...kept, ...added])], {
+		seed: (reel.source?.surah ?? 1) * 1000 + (reel.source?.from ?? 1),
+		minShotMs: reel.split?.minShotMs
+	});
+	const saved = await saveReel(id, reel);
+	saved.check.warnings.push(...warnings);
+	return { ...saved, added };
+}
+
+/**
  * The agent's first cut: builds a complete project from an ayah range.
- * @param {{ surah: number; from: number; to: number; reciter?: string; backgrounds?: string[]; look?: string; title?: string; id?: string; max_chars_per_screen?: number; overrides?: Record<string, any> }} args Arguments.
+ * @param {{ surah: number; from: number; to: number; reciter?: string; backgrounds?: string[]; look?: string; title?: string; id?: string; max_chars_per_screen?: number; overrides?: Record<string, any>; moods?: string[] }} args Arguments.
  * @returns {Promise<{ id: string; reel: Record<string, any>; check: ReturnType<typeof checkReel>; timing_providers: unknown[] }>} New project.
  */
 export async function createReel(args) {
@@ -204,7 +238,8 @@ export async function createReel(args) {
 			surahNameArabic: info?.surah_name_arabic ?? null,
 			translations: info?.ayahs.map((a) => ({ ayah: a.ayah, text: a.translation })) ?? [],
 			translationName: info?.translation_name ?? null,
-			loudness: recitation.loudness
+			loudness: recitation.loudness,
+			moods: args.moods ?? []
 		},
 		audio: { src: 'media/recitation.wav' },
 		labels: {

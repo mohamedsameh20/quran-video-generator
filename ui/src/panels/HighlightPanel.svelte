@@ -3,6 +3,7 @@
 	import { HIGHLIGHT_STYLES } from '../../../shared/reel.js';
 	import { wordCss } from '../../../shared/renderer.js';
 	import Color from '../controls/Color.svelte';
+	import SectionHead from '../controls/SectionHead.svelte';
 	import Slider from '../controls/Slider.svelte';
 
 	/** @type {{ reel: Record<string, any> }} */
@@ -65,13 +66,13 @@
 </script>
 
 <section class="group">
-	<h3>Highlight style</h3>
+	<SectionHead title="Highlight style" {reel} paths={['highlight.style']} />
 	<div class="styles" role="radiogroup" aria-label="Highlight style">
 		{#each HIGHLIGHT_STYLES as style (style)}
 			{@const r = previewReel(style)}
 			{@const cur = currentIndex(clock)}
 			<button
-				class="card"
+				class="choice card"
 				class:selected={reel.highlight.style === style}
 				role="radio"
 				aria-checked={reel.highlight.style === style}
@@ -91,7 +92,7 @@
 </section>
 
 <section class="group">
-	<h3>Settings</h3>
+	<SectionHead title="Settings" {reel} paths={['highlight.color', 'highlight.scale', 'highlight.glow', 'highlight.dim', 'highlight.rampMs']} />
 	<Color label="Colour" bind:value={reel.highlight.color} />
 	{#if ['glow', 'spotlight'].includes(reel.highlight.style)}
 		<Slider label="Grow" bind:value={reel.highlight.scale} min={1} max={1.4} step={0.01} digits={2} unit="×" />
@@ -109,18 +110,13 @@
 	.styles {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 6px;
+		gap: 8px;
 	}
 	.card {
 		display: grid;
-		gap: 4px;
-		padding: 10px 8px 8px;
-		background: #0b0b0c;
+		gap: 6px;
+		padding: 6px 6px 8px;
 		text-align: center;
-	}
-	.card.selected {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 	.sample {
 		font-size: 21px;
@@ -134,12 +130,14 @@
 		color: #fff;
 		white-space: nowrap;
 		overflow: hidden;
+		border-radius: calc(var(--r-panel) - 4px);
+		background: #0f1115;
 	}
 	.w {
 		display: inline-block;
 	}
 	.name {
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--muted);
 	}
 </style>

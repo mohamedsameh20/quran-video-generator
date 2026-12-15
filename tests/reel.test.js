@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	applyLook,
+	AUDIO_BEDS,
 	backgroundsAt,
 	checkReel,
 	currentWordIndex,
@@ -12,8 +13,11 @@ import {
 	LOOKS,
 	motionTransform,
 	normalizeReel,
+	PARTICLES,
 	planShots,
 	resplitScreens,
+	REVERBS,
+	reverbImpulse,
 	screenAt,
 	wordState
 } from '../shared/reel.js';
@@ -131,6 +135,9 @@ describe('looks and normalization', () => {
 		const schema = JSON.parse(readFileSync(new URL('../shared/reel.schema.json', import.meta.url), 'utf8'));
 		expect(schema.properties.text.properties.font.enum).toEqual(FONTS.map((f) => f.family));
 		expect(schema.properties.highlight.properties.style.enum).toEqual(HIGHLIGHT_STYLES);
+		expect(schema.properties.audio.properties.bed.properties.type.enum).toEqual(AUDIO_BEDS);
+		expect(schema.properties.audio.properties.reverb.properties.type.enum).toEqual(Object.keys(REVERBS));
+		expect(schema.properties.effects.properties.particles.properties.type.enum).toEqual(Object.keys(PARTICLES));
 	});
 });
 
@@ -143,7 +150,7 @@ describe('checkReel', () => {
 		expect(result.ok).toBe(false);
 		expect(result.errors.join(' ')).toMatch(/audio\.src/);
 		expect(result.errors.join(' ')).toMatch(/overlaps/);
-		expect(result.errors.join(' ')).toMatch(/unknown font/);
+		expect(result.errors.join(' ')).toMatch(/Unknown font/);
 		expect(result.errors.join(' ')).toMatch(/past durationMs/);
 	});
 });
@@ -160,6 +167,28 @@ describe('buildAudioFilter', () => {
 		const rain = buildAudioFilter(deepMerge(reel, { audio: { bed: { type: 'rain', volume: 0.05 } } }), 1);
 		expect(rain.filter).toContain('anoisesrc=d=20:c=pink');
 		expect(rain.filter).toContain('amix=inputs=2');
+	});
+	it('loops a recorded ambience and adds the reverb as a convolution', () => {
+		const reel = normalizeReel({ durationMs: 20000, audio: { src: 'a.wav', bed: { type: 'waves', volume: 0.06 }, reverb: { type: 'hall', mix: 0.3 } } });
+		const out = buildAudioFilter(reel, 1, { irPath: '/tmp/ir.wav' });
+		expect(out.inputs).toEqual([['-i', '/tmp/ir.wav'], ['-stream_loop', '-1', '-i', expect.stringMatching(/ambience\/waves\.ogg$/)]]);
+		expect(out.filter).toContain('[vsend][2:a]afir=dry=1:wet=1:gtype=-1:irnorm=-1');
+		expect(out.filter).toContain('volume=0.3[vwet]');
+		expect(out.filter).toContain('[3:a]aresample');
+		expect(out.filter).not.toContain('anoisesrc');
+		const dry = buildAudioFilter(normalizeReel({ durationMs: 5000, audio: { src: 'a.wav', reverb: { type: 'hall', mix: 0.3 } } }), 1);
+		expect(dry.filter).not.toContain('afir');
+		expect(dry.inputs).toEqual([]);
+	});
+	it('makes the same unit-energy impulse every time', () => {
+		expect(reverbImpulse('none', 44100)).toBeNull();
+		for (const name of Object.keys(REVERBS).filter((n) => n !== 'none')) {
+			const [l, r] = /** @type {[Float32Array, Float32Array]} */ (reverbImpulse(name, 44100));
+			let e = 0;
+			for (let i = 0; i < l.length; i++) e += l[i] * l[i] + r[i] * r[i];
+			expect(e / 2).toBeCloseTo(1, 3);
+			expect(reverbImpulse(name, 44100)?.[0][500]).toBe(l[500]);
+		}
 	});
 });
 

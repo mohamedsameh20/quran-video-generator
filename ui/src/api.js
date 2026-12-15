@@ -31,7 +31,24 @@ export const api = {
 	/** @param {string} jobId @param {number} [wait] */
 	job: (jobId, wait = 0) => call(`/api/jobs/${jobId}?wait=${wait}`),
 	/** @param {string} jobId */
-	cancel: (jobId) => call(`/api/jobs/${jobId}/cancel`, { method: 'POST' })
+	cancel: (jobId) => call(`/api/jobs/${jobId}/cancel`, { method: 'POST' }),
+	mushaf: () => call('/api/mushaf'),
+	/** @param {{ surah: number; from: number; to: number }} r */
+	passage: (r) => call(`/api/passage?surah=${r.surah}&from=${r.from}&to=${r.to}`),
+	/** @param {{ surah: number; from: number; to: number }} r @param {string} reciter */
+	estimate: (r, reciter) => call(`/api/estimate?surah=${r.surah}&from=${r.from}&to=${r.to}&reciter=${encodeURIComponent(reciter)}`),
+	/** @param {Record<string, unknown>} args */
+	start: (args) => call('/api/start', jsonInit('POST', args)),
+	/** @param {string} query */
+	searchPhotos: (query) => call('/api/photos/search', jsonInit('POST', { query, per_page: 12 })),
+	/** @param {string[]} moods */
+	library: (moods) => call(`/api/photos/library?limit=9&moods=${encodeURIComponent(moods.join(','))}`),
+	/** @param {Array<Record<string, unknown>>} photos */
+	review: (photos) => call('/api/photos/review', jsonInit('POST', { photos, by: 'user' })),
+	/** @param {string} id @param {string[]} photos Library ids or reviewed search refs. */
+	usePhotos: (id, photos) => call(`/api/projects/${id}/photos`, jsonInit('POST', { photos })),
+	/** @param {string} id @param {string[]} sources */
+	addBackgrounds: (id, sources) => call(`/api/projects/${id}/backgrounds`, jsonInit('POST', { sources }))
 };
 
 /** @param {string} id @param {string} src Project-relative media path. */

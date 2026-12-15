@@ -2,8 +2,10 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { checkReel } from '../../shared/reel.js';
 	import { api, mediaUrl } from './api.js';
-	import NewReel from './NewReel.svelte';
+	import ThemeToggle from './controls/ThemeToggle.svelte';
+	import MushafPicker from './mushaf/MushafPicker.svelte';
 	import AudioPanel from './panels/AudioPanel.svelte';
+	import EffectsPanel from './panels/EffectsPanel.svelte';
 	import HighlightPanel from './panels/HighlightPanel.svelte';
 	import ImagesPanel from './panels/ImagesPanel.svelte';
 	import LookPanel from './panels/LookPanel.svelte';
@@ -13,7 +15,7 @@
 	import Preview from './Preview.svelte';
 	import Timeline from './Timeline.svelte';
 
-	const TABS = ['Look', 'Text', 'Highlight', 'Picture', 'Audio', 'Images'];
+	const TABS = ['Look', 'Text', 'Highlight', 'Picture', 'Effects', 'Audio', 'Images'];
 
 	/** @type {Array<{ id: string; title: string; durationMs: number; hasVideo: boolean }>} */
 	let projects = $state([]);
@@ -72,9 +74,12 @@
 
 	onMount(async () => {
 		await refreshProjects();
-		const wanted = new URLSearchParams(location.search).get('project');
+		const params = new URLSearchParams(location.search);
+		const wanted = params.get('project');
 		const first = wanted ?? projects[0]?.id;
 		if (first) await open(first);
+		// Nothing to edit yet (or ?new): start at the mushaf.
+		if (!first || params.has('new')) showNew = true;
 	});
 
 	onDestroy(() => player.destroy());
@@ -179,6 +184,7 @@
 	<header>
 		<div class="brand">Quran Reels</div>
 		<select
+			class="project"
 			aria-label="Project"
 			value={projectId}
 			onchange={(e) => open(/** @type {HTMLSelectElement} */ (e.currentTarget).value)}
@@ -188,24 +194,36 @@
 				<option value={p.id}>{p.title}</option>
 			{/each}
 		</select>
-		<button onclick={() => (showNew = true)}>New reel</button>
+		<button class="with-icon" onclick={() => (showNew = true)}>
+			<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+			New reel from the mushaf
+		</button>
 		<div class="spacer"></div>
 		{#if reel}
-			<span class="save {saveState}">{saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save failed' : 'Editing'}</span>
-			<button class="ghost" onclick={() => step('undo')} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-			<button class="ghost" onclick={() => step('redo')} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+			<span class="save {saveState}" aria-live="polite">{saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving' : saveState === 'error' ? 'Not saved: the server stopped. Run npm run up.' : 'Editing'}</span>
+			<button class="icon ghost" onclick={() => step('undo')} title="Undo (Ctrl+Z)" aria-label="Undo">
+				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 7H5V3M5 7a8 8 0 1 1-1.4 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+			</button>
+			<button class="icon ghost" onclick={() => step('redo')} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 7h4V3M19 7a8 8 0 1 0 1.4 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+			</button>
+		{/if}
+		<span class="divider" aria-hidden="true"></span>
+		<ThemeToggle />
+		{#if reel}
 			{#if exportJob && ['queued', 'running'].includes(exportJob.status)}
-				<span class="mono progress">
-					Exporting {exportJob.progress ? `${Math.round((exportJob.progress.frame / exportJob.progress.frames) * 100)}% · ${exportJob.progress.fps.toFixed(1)} fps` : '…'}
-				</span>
-				<button onclick={() => exportJob && api.cancel(exportJob.id)}>Cancel</button>
+				<button class="ghost" onclick={() => exportJob && api.cancel(exportJob.id)}>Cancel</button>
+				<button class="primary busy" aria-busy="true" disabled>
+					<span class="spin" aria-hidden="true"></span>
+					<span class="mono">Exporting {exportJob.progress ? `${Math.round((exportJob.progress.frame / exportJob.progress.frames) * 100)}%` : ''}</span>
+				</button>
 			{:else}
-				<button class="primary" onclick={startExport} disabled={!check?.ok}>Export MP4</button>
+				<button class="primary" onclick={startExport} disabled={!check?.ok} title={check?.ok ? 'Render the reel to an MP4' : 'Fix the problems under the preview first'}>Export video</button>
 			{/if}
 		{/if}
 	</header>
 
-	{#if loadError}<p class="banner error">{loadError}</p>{/if}
+	{#if loadError}<p class="banner error top">Could not open the reel: {loadError}. Pick another project, or make a new reel from the mushaf.</p>{/if}
 
 	{#if reel && snapshot}
 		<main>
@@ -214,25 +232,37 @@
 					<Preview reel={snapshot} {projectId} {t} />
 				</div>
 				<div class="transport">
-					<button class="play" onclick={() => player.toggle()} aria-label={playing ? 'Pause' : 'Play'}>
-						{playing ? '❚❚' : '▶'}
+					<button class="play" onclick={() => player.toggle()} aria-label={playing ? 'Pause' : 'Play'} title="Play or pause (Space)">
+						{#if playing}
+							<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" /><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" /></svg>
+						{:else}
+							<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></svg>
+						{/if}
 					</button>
-					<span class="mono time">{fmt(t)} / {fmt(reel.durationMs)}</span>
+					<span class="time mono">{fmt(t)} <span class="of">of {fmt(reel.durationMs)}</span></span>
 					<div class="timeline"><Timeline reel={snapshot} {t} onseek={seek} /></div>
 				</div>
 				{#if exportJob?.status === 'done'}
 					<div class="banner ok">
-						Exported in {exportJob.result.seconds.toFixed(0)} s.
-						<a href="{mediaUrl(projectId, 'out/reel.mp4')}?v={videoVersion}" target="_blank" rel="noreferrer">Open video</a>
+						Exported in {exportJob.result.seconds.toFixed(0)} seconds.
+						<a href="{mediaUrl(projectId, 'out/reel.mp4')}?v={videoVersion}" target="_blank" rel="noreferrer">Open the video</a>
 						<a href="{mediaUrl(projectId, 'out/cover.jpg')}?v={videoVersion}" target="_blank" rel="noreferrer">Cover</a>
 						<a href="{mediaUrl(projectId, 'out/caption.txt')}?v={videoVersion}" target="_blank" rel="noreferrer">Caption</a>
-						<span class="hint">{exportJob.result.video}</span>
+						<span class="path">{exportJob.result.video}</span>
 					</div>
 				{:else if exportJob?.status === 'failed'}
-					<div class="banner error">Export failed: {exportJob.error}</div>
+					<div class="banner error">Export failed: {exportJob.error}. Export again; if it fails twice, restart the app with npm run up.</div>
 				{/if}
-				{#if check && (!check.ok || check.warnings.length)}
-					<div class="banner warn">{[...check.errors, ...check.warnings].join(' · ')}</div>
+				{#if check && !check.ok}
+					<div class="banner error">
+						<b>The reel cannot be exported yet.</b>
+						<ul>{#each check.errors as line (line)}<li>{line}</li>{/each}</ul>
+					</div>
+				{/if}
+				{#if check?.warnings.length}
+					<div class="banner warn">
+						{#if check.warnings.length === 1}{check.warnings[0]}{:else}<ul>{#each check.warnings as line (line)}<li>{line}</li>{/each}</ul>{/if}
+					</div>
 				{/if}
 			</div>
 
@@ -242,11 +272,12 @@
 						<button role="tab" aria-selected={tab === name} class:active={tab === name} onclick={() => (tab = name)}>{name}</button>
 					{/each}
 				</div>
-				<div class="panel">
+				<div class="panel" role="tabpanel" aria-label={tab}>
 					{#if tab === 'Look'}<LookPanel bind:reel />
 					{:else if tab === 'Text'}<TextPanel bind:reel />
 					{:else if tab === 'Highlight'}<HighlightPanel bind:reel />
 					{:else if tab === 'Picture'}<PicturePanel bind:reel {projectId} />
+					{:else if tab === 'Effects'}<EffectsPanel bind:reel />
 					{:else if tab === 'Audio'}<AudioPanel bind:reel />
 					{:else if tab === 'Images'}<ImagesPanel bind:reel {projectId} />{/if}
 				</div>
@@ -254,14 +285,15 @@
 		</main>
 	{:else if !loadError}
 		<div class="empty">
-			<p>No reel yet. Ask the agent for one, or make one here.</p>
-			<button class="primary" onclick={() => (showNew = true)}>New reel</button>
+			<h2>No reel yet</h2>
+			<p>Pick ayahs in the mushaf and press Start, or ask the agent in OpenCode for one.</p>
+			<button class="primary" onclick={() => (showNew = true)}>Open the mushaf</button>
 		</div>
 	{/if}
 </div>
 
 {#if showNew}
-	<NewReel oncreated={created} onclose={() => (showNew = false)} />
+	<MushafPicker oncreated={created} onclose={projectId ? () => (showNew = false) : null} />
 {/if}
 
 <style>
@@ -274,77 +306,99 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding: 8px 14px;
+		padding: 9px 16px;
 		border-bottom: 1px solid var(--line);
 		background: var(--panel);
 	}
 	.brand {
-		font-weight: 650;
-		letter-spacing: 0.01em;
-		margin-right: 8px;
+		font-weight: 560;
+		font-size: 15px;
+		margin-right: 10px;
 	}
-	header select {
+	.project {
 		max-width: 360px;
 	}
 	.spacer {
 		flex: 1;
 	}
+	.divider {
+		width: 1px;
+		height: 20px;
+		margin: 0 4px;
+		background: var(--line);
+	}
 	.save {
 		color: var(--faint);
-		font-size: 12px;
+		font-size: 12.5px;
 		margin-right: 4px;
+	}
+	.save.saving {
+		color: var(--muted);
 	}
 	.save.error {
 		color: var(--danger);
 	}
-	.progress {
-		color: var(--accent);
+	.busy {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 136px;
+	}
+	button.primary.busy:disabled {
+		opacity: 1;
 	}
 	main {
 		flex: 1;
 		display: grid;
-		grid-template-columns: 1fr 380px;
+		grid-template-columns: minmax(0, 1fr) 412px;
 		min-height: 0;
 	}
 	.stage {
 		display: grid;
-		grid-template-rows: 1fr auto auto auto;
+		grid-template-rows: minmax(0, 1fr) auto auto auto auto;
 		min-height: 0;
-		padding: 16px 20px 12px;
-		gap: 10px;
+		min-width: 0;
+		padding: 18px 22px 14px;
+		gap: 12px;
 	}
 	.preview {
 		min-height: 0;
 	}
 	.transport {
 		display: grid;
-		grid-template-columns: auto auto 1fr;
+		grid-template-columns: auto auto minmax(0, 1fr);
 		align-items: center;
-		gap: 12px;
+		gap: 14px;
 	}
 	.play {
-		width: 40px;
-		height: 40px;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		display: grid;
+		place-items: center;
 		border-radius: 50%;
-		font-size: 13px;
 		background: var(--accent);
-		color: var(--accent-ink);
 		border-color: var(--accent);
+		color: var(--accent-ink);
 	}
 	.play:hover:not(:disabled) {
-		background: #f6c461;
-		border-color: #f6c461;
+		background: var(--accent-hover);
+		border-color: var(--accent-hover);
 	}
 	.time {
-		color: var(--muted);
-		min-width: 110px;
+		min-width: 132px;
+		font-weight: 500;
+	}
+	.of {
+		color: var(--faint);
+		font-weight: 400;
 	}
 	.timeline {
 		min-width: 0;
 	}
 	aside {
 		display: grid;
-		grid-template-rows: auto 1fr;
+		grid-template-rows: auto minmax(0, 1fr);
 		min-height: 0;
 		border-left: 1px solid var(--line);
 		background: var(--panel);
@@ -352,56 +406,71 @@
 	.tabs {
 		display: flex;
 		gap: 2px;
-		padding: 8px;
+		padding: 0 8px;
 		border-bottom: 1px solid var(--line);
+		overflow-x: auto;
+		scrollbar-width: none;
 	}
 	.tabs button {
+		flex: none;
+		border: 0;
+		border-radius: 0;
 		background: transparent;
-		border-color: transparent;
 		color: var(--muted);
-		padding: 5px 8px;
+		padding: 11px 6.5px;
+		box-shadow: inset 0 -2px 0 transparent;
+	}
+	.tabs button:hover:not(:disabled) {
+		background: transparent;
+		color: var(--text);
 	}
 	.tabs button.active {
-		background: var(--panel-2);
-		border-color: var(--line);
 		color: var(--text);
+		font-weight: 500;
+		box-shadow: inset 0 -2px 0 var(--accent);
 	}
 	.panel {
 		overflow-y: auto;
 		min-height: 0;
 	}
 	.banner {
-		margin: 0;
-		padding: 8px 12px;
-		border-radius: var(--radius);
-		border: 1px solid var(--line);
 		display: flex;
-		gap: 12px;
-		align-items: center;
 		flex-wrap: wrap;
+		gap: 4px 14px;
+		align-items: baseline;
 	}
-	.banner.ok {
-		border-color: #2d4a33;
-		background: #142018;
+	.banner.top {
+		margin: 12px 16px 0;
 	}
-	.banner.error {
-		border-color: #5a2a26;
-		background: #241311;
-		color: var(--danger);
+	.banner ul {
+		margin: 0;
+		padding-left: 18px;
+		flex-basis: 100%;
 	}
-	.banner.warn {
-		color: #e8c27a;
+	.banner b {
+		font-weight: 520;
+	}
+	.path {
+		color: var(--muted);
 		font-size: 12px;
-	}
-	.banner a {
-		color: var(--accent);
+		word-break: break-all;
 	}
 	.empty {
 		flex: 1;
 		display: grid;
 		place-content: center;
 		justify-items: center;
-		gap: 12px;
+		gap: 10px;
 		color: var(--muted);
+		text-align: center;
+	}
+	.empty h2 {
+		margin: 0;
+		font-size: 20px;
+		font-weight: 500;
+		color: var(--text);
+	}
+	.empty p {
+		margin: 0 0 6px;
 	}
 </style>

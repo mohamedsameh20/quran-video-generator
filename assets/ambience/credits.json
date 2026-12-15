@@ -1,0 +1,173 @@
+{
+	"rain-light": {
+		"title": "Light rain in a field of bananas trees",
+		"creator": "felix.blume",
+		"source": "https://freesound.org/people/felix.blume/sounds/512334",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -26.6
+	},
+	"rain-heavy": {
+		"title": "Heavy Rain",
+		"creator": "NachtmahrTV",
+		"source": "https://freesound.org/people/NachtmahrTV/sounds/618108",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -19.3
+	},
+	"rain-window": {
+		"title": "rain on window",
+		"creator": "ikayuka",
+		"source": "https://freesound.org/people/ikayuka/sounds/273333",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -32.3
+	},
+	"rain-roof": {
+		"title": "Rain on roof 0001.wav",
+		"creator": "frenkfurth",
+		"source": "https://freesound.org/people/frenkfurth/sounds/650428",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -25.8
+	},
+	"thunder": {
+		"title": "Thunderstorm, rain and thunder in the french countryside during the summer",
+		"creator": "felix.blume",
+		"source": "https://freesound.org/people/felix.blume/sounds/133991",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -28.5
+	},
+	"wind": {
+		"title": "Strong wind blowing in the plain in Anatolia (Turkey)",
+		"creator": "felix.blume",
+		"source": "https://freesound.org/people/felix.blume/sounds/167684",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -16.7
+	},
+	"wind-desert": {
+		"title": "wind light desert day steady eerie with crickets.flac",
+		"creator": "kyles",
+		"source": "https://freesound.org/people/kyles/sounds/454361",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -35.5
+	},
+	"blizzard": {
+		"title": "Wind whooshing through vent",
+		"creator": "giddster",
+		"source": "https://freesound.org/people/giddster/sounds/719561",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -38.9
+	},
+	"waves": {
+		"title": "Zen Ocean Waves,Ocean Waves Ambience.mp3",
+		"creator": "INNORECORDS",
+		"source": "https://freesound.org/people/INNORECORDS/sounds/456899",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -19.2
+	},
+	"shore": {
+		"title": "Distant gentle ocean dawn chorus .WAV",
+		"creator": "jackmichaelking",
+		"source": "https://freesound.org/people/jackmichaelking/sounds/518673",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -43
+	},
+	"stream": {
+		"title": "Small brook, stream, water sound",
+		"creator": "SamsterBirdies",
+		"source": "https://freesound.org/people/SamsterBirdies/sounds/584269",
+		"license": "CC0 1.0",
+		"startS": 4.4,
+		"loopS": 60,
+		"sourceLufs": -27.2
+	},
+	"river": {
+		"title": "Forest river flows over rocks.wav",
+		"creator": "BonnyOrbit",
+		"source": "https://freesound.org/people/BonnyOrbit/sounds/442478",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -21.3
+	},
+	"waterfall": {
+		"title": "Waterfall",
+		"creator": "Fabrizio84",
+		"source": "https://freesound.org/people/Fabrizio84/sounds/458711",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -34.5
+	},
+	"birds": {
+		"title": "Early summer, czech wood outside the camp, early morning ambiance",
+		"creator": "J.Zazvurek",
+		"source": "https://freesound.org/people/J.Zazvurek/sounds/353311",
+		"license": "CC0 1.0",
+		"startS": 3.4,
+		"loopS": 60,
+		"sourceLufs": -26.7
+	},
+	"forest": {
+		"title": "forest ambience constant breeze.flac",
+		"creator": "kyles",
+		"source": "https://freesound.org/people/kyles/sounds/637559",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -38.3
+	},
+	"night": {
+		"title": "Forest at night, crickets, cicadas and insects in the Sian Ka'an Biosphere Reserve",
+		"creator": "felix.blume",
+		"source": "https://freesound.org/people/felix.blume/sounds/328293",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -22.4
+	},
+	"fire": {
+		"title": "Aachen_Burning Fireplace Crackling Fire Sounds.wav",
+		"creator": "visionear",
+		"source": "https://freesound.org/people/visionear/sounds/501417",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -42.6
+	},
+	"campfire": {
+		"title": "campfire in a forest at night.wav",
+		"creator": "Duophonic",
+		"source": "https://freesound.org/people/Duophonic/sounds/248303",
+		"license": "CC0 1.0",
+		"startS": 10,
+		"loopS": 60,
+		"sourceLufs": -28.8
+	},
+	"cave": {
+		"title": "WATER DRIPPING ECHO.wav",
+		"creator": "mlsprovideos",
+		"source": "https://freesound.org/people/mlsprovideos/sounds/135150",
+		"license": "CC0 1.0",
+		"startS": 7.6,
+		"loopS": 60,
+		"sourceLufs": -20.9
+	}
+}

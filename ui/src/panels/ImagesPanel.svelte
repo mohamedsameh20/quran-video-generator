@@ -22,12 +22,12 @@
 
 <section class="group">
 	<h3>Images and logo</h3>
-	<label class="button">
+	<label class="filebutton">
 		Add image
 		<input type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => add(e.currentTarget.files)} />
 	</label>
 	<p class="hint">A PNG with transparency works best for a logo or channel mark.</p>
-	{#if error}<p class="error">{error}</p>{/if}
+	{#if error}<p class="error">Could not add the image: {error}. Try a PNG, JPEG or WebP file.</p>{/if}
 </section>
 
 {#each reel.overlays as ov, i (i)}
@@ -35,7 +35,7 @@
 		<div class="head">
 			<img src={mediaUrl(projectId, ov.src)} alt="Image {i + 1}" />
 			<span>Image {i + 1}</span>
-			<button class="ghost" onclick={() => reel.overlays.splice(i, 1)}>Remove</button>
+			<button class="ghost danger" onclick={() => reel.overlays.splice(i, 1)}>Remove</button>
 		</div>
 		<Slider label="X" bind:value={ov.xPct} min={0} max={100} step={0.5} digits={1} unit="%" />
 		<Slider label="Y" bind:value={ov.yPct} min={0} max={100} step={0.5} digits={1} unit="%" />
@@ -45,25 +45,6 @@
 {/each}
 
 <style>
-	label.button {
-		position: relative;
-		overflow: hidden;
-		cursor: pointer;
-		justify-self: start;
-		border: 1px solid var(--line);
-		border-radius: 6px;
-		padding: 6px 10px;
-		background: var(--panel-2);
-	}
-	label input {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		cursor: pointer;
-	}
-	label:focus-within {
-		outline: 2px solid var(--accent);
-	}
 	.head {
 		display: flex;
 		align-items: center;
@@ -73,8 +54,8 @@
 		width: 40px;
 		height: 40px;
 		object-fit: contain;
-		background: repeating-conic-gradient(#222 0 25%, #2c2c2c 0 50%) 0 0 / 10px 10px;
-		border-radius: 4px;
+		background: repeating-conic-gradient(var(--panel-2) 0 25%, var(--hover) 0 50%) 0 0 / 10px 10px;
+		border-radius: var(--r-control);
 	}
 	.head span {
 		flex: 1;

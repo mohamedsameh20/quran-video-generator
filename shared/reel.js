@@ -10,7 +10,9 @@ export const DEFAULT_RECITER = 'Husary_128kbps';
 
 /**
  * Quran-ready fonts served from /assets/fonts. All of them cover every character of the QPC Hafs
- * text. `marks: false` means the font drops waqf signs and small silah letters.
+ * text. `marks: false` means the font drops waqf signs and small silah letters. `color: true`
+ * marks a colour font: its own colours win over the text colour. Kinds group the font list:
+ * naskh, mushaf, kufi, ruqaa, nastaliq, display (playful, heavy), modern (clean sans).
  */
 export const FONTS = [
 	{ family: 'QC Scheherazade', file: 'ScheherazadeNew-Regular.ttf', kind: 'naskh', marks: true },
@@ -24,8 +26,39 @@ export const FONTS = [
 	{ family: 'QC Noto Kufi', file: 'QCNotoKufi.ttf', kind: 'kufi', marks: true },
 	{ family: 'QC Noto Kufi Black', file: 'QCNotoKufiBlack.ttf', kind: 'kufi', marks: true },
 	{ family: 'QC Reem Kufi', file: 'QCReemKufi.ttf', kind: 'kufi', marks: false },
-	{ family: 'QC Aref Ruqaa', file: 'QCArefRuqaa.ttf', kind: 'ruqaa', marks: false }
+	{ family: 'QC Aref Ruqaa', file: 'QCArefRuqaa.ttf', kind: 'ruqaa', marks: false },
+	{ family: 'QC Harmattan Bold', file: 'QCHarmattanBold.ttf', kind: 'naskh', marks: true },
+	{ family: 'QC Mirza', file: 'QCMirza.ttf', kind: 'naskh', marks: false },
+	{ family: 'QC Nastaliq', file: 'QCNastaliq.ttf', kind: 'nastaliq', marks: false },
+	{ family: 'QC Ruqaa Ink', file: 'QCRuqaaInk.ttf', kind: 'ruqaa', marks: false, color: true },
+	{ family: 'QC Reem Kufi Fun', file: 'QCReemKufiFun.ttf', kind: 'kufi', marks: false, color: true },
+	{ family: 'QC Kufam', file: 'QCKufam.ttf', kind: 'kufi', marks: false },
+	{ family: 'QC Rakkas', file: 'QCRakkas.ttf', kind: 'display', marks: false },
+	{ family: 'QC Lalezar', file: 'QCLalezar.ttf', kind: 'display', marks: false },
+	{ family: 'QC Katibeh', file: 'QCKatibeh.ttf', kind: 'display', marks: false },
+	{ family: 'QC Marhey', file: 'QCMarhey.ttf', kind: 'display', marks: false },
+	{ family: 'QC Baloo', file: 'QCBaloo.ttf', kind: 'display', marks: false },
+	{ family: 'QC Handjet', file: 'QCHandjet.ttf', kind: 'display', marks: false },
+	{ family: 'QC Cairo', file: 'QCCairo.ttf', kind: 'modern', marks: false },
+	{ family: 'QC Beiruti', file: 'QCBeiruti.ttf', kind: 'modern', marks: false },
+	{ family: 'QC Fustat', file: 'QCFustat.ttf', kind: 'modern', marks: false },
+	{ family: 'QC Zain', file: 'QCZain.ttf', kind: 'modern', marks: false },
+	{ family: 'QC Almarai', file: 'QCAlmarai.ttf', kind: 'modern', marks: false },
+	{ family: 'QC Vazirmatn', file: 'QCVazirmatn.ttf', kind: 'modern', marks: false },
+	{ family: 'QC Grotesk', file: 'QCGrotesk.ttf', kind: 'modern', marks: true },
+	{ family: 'QC Mada', file: 'QCMada.ttf', kind: 'modern', marks: true }
 ];
+
+/** Font groups in the order the Text panel lists them. */
+export const FONT_KINDS = {
+	naskh: 'Naskh',
+	mushaf: 'Mushaf',
+	kufi: 'Kufi',
+	ruqaa: 'Ruqaa',
+	nastaliq: 'Nastaliq',
+	display: 'Display',
+	modern: 'Modern'
+};
 
 /** Latin font of the labels (reciter name), bundled so every machine renders the reel the same. */
 export const LABEL_FONT = { family: 'Cormorant Garamond', file: 'CormorantGaramond-VF.ttf', weight: 600 };
@@ -57,14 +90,117 @@ export const GRADES = {
 	muted: { brightness: 0.9, contrast: 1.05, saturation: 0.55, warmth: 0.1 }
 };
 
-/** Audio beds mixed under the recitation (generated noise, no music). */
-export const AUDIO_BEDS = ['none', 'rain', 'pink', 'brown'];
+/**
+ * Recorded nature ambience (CC0 field recordings, 60 s seamless loops at -20 LUFS in
+ * assets/ambience, credits in assets/ambience/credits.json; made by scripts/fetch-ambience.mjs).
+ * No music, no voices. `gain` puts them at the level of the generated beds for the same volume.
+ */
+export const AMBIENCE = {
+	'rain-light': { label: 'Light rain', group: 'Rain' },
+	'rain-heavy': { label: 'Heavy rain', group: 'Rain' },
+	'rain-window': { label: 'Rain on a window', group: 'Rain' },
+	'rain-roof': { label: 'Rain on a roof', group: 'Rain' },
+	thunder: { label: 'Thunderstorm', group: 'Rain' },
+	wind: { label: 'Wind', group: 'Wind' },
+	'wind-desert': { label: 'Desert wind', group: 'Wind' },
+	blizzard: { label: 'Whistling wind', group: 'Wind' },
+	waves: { label: 'Ocean waves', group: 'Water' },
+	shore: { label: 'Shore at dawn', group: 'Water' },
+	stream: { label: 'Stream', group: 'Water' },
+	river: { label: 'River', group: 'Water' },
+	waterfall: { label: 'Waterfall', group: 'Water' },
+	cave: { label: 'Cave drips', group: 'Water' },
+	birds: { label: 'Morning birds', group: 'Land' },
+	forest: { label: 'Forest', group: 'Land' },
+	night: { label: 'Night crickets', group: 'Land' },
+	fire: { label: 'Fireplace', group: 'Fire' },
+	campfire: { label: 'Campfire', group: 'Fire' }
+};
+export const AMBIENCE_GAIN = 2.5;
+/** @param {string} type @returns {string | null} URL path of a recorded bed, null for generated ones. */
+export const ambienceFile = (type) => (type in AMBIENCE ? `/assets/ambience/${type}.ogg` : null);
+
+/** Audio beds mixed under the recitation: generated noise, then recorded ambience. No music. */
+export const AUDIO_BEDS = ['none', 'rain', 'pink', 'brown', 'white', ...Object.keys(AMBIENCE)];
 
 /** Noise colour and band of each bed: FFmpeg export and WebAudio preview use the same values. */
 export const BED_FILTERS = {
 	rain: { color: 'pink', highpass: 900, lowpass: 7000, gain: 1 },
 	pink: { color: 'pink', highpass: 60, lowpass: 3500, gain: 0.8 },
-	brown: { color: 'brown', highpass: 40, lowpass: 1200, gain: 1.6 }
+	brown: { color: 'brown', highpass: 40, lowpass: 1200, gain: 1.6 },
+	white: { color: 'white', highpass: 2000, lowpass: 12000, gain: 0.35 }
+};
+
+/**
+ * Space around the recitation: a convolution reverb (or echo) whose impulse response is computed
+ * here, so the WebAudio preview and the FFmpeg export (afir) use the same samples.
+ * decay: seconds to fade by 60 dB; predelay: ms; tone: lowpass of the tail (Hz); taps: echoes.
+ */
+export const REVERBS = {
+	none: { label: 'None' },
+	room: { label: 'Small room', decay: 0.6, predelay: 8, tone: 6000 },
+	studio: { label: 'Warm studio', decay: 1.1, predelay: 14, tone: 4500 },
+	hall: { label: 'Hall', decay: 2.2, predelay: 24, tone: 5000 },
+	mosque: { label: 'Mosque dome', decay: 3.6, predelay: 35, tone: 3800 },
+	cathedral: { label: 'Vast space', decay: 5.5, predelay: 50, tone: 3200 },
+	cave: { label: 'Cave', decay: 2.8, predelay: 60, tone: 2500, taps: [{ ms: 140, gain: 0.25 }] },
+	echo: { label: 'Echo', decay: 0.4, predelay: 0, tone: 5000, taps: [{ ms: 320, gain: 0.45 }, { ms: 640, gain: 0.22 }, { ms: 960, gain: 0.1 }] },
+	canyon: { label: 'Canyon echo', decay: 1.2, predelay: 0, tone: 3000, taps: [{ ms: 520, gain: 0.5 }, { ms: 1040, gain: 0.3 }, { ms: 1560, gain: 0.17 }, { ms: 2080, gain: 0.09 }] }
+};
+
+/**
+ * Stereo impulse response of a reverb: seeded noise with an exponential decay, a one-pole lowpass
+ * that darkens the tail, and discrete echo taps. Normalised to unit energy, so `mix` sets the wet
+ * level the same way in the preview and the export.
+ * @param {string} name Key of REVERBS.
+ * @param {number} sampleRate Sample rate.
+ * @returns {[Float32Array, Float32Array] | null} Left and right channels, null for none.
+ */
+export function reverbImpulse(name, sampleRate) {
+	const spec = /** @type {any} */ (REVERBS)[name];
+	if (!spec?.decay) return null;
+	const taps = spec.taps ?? [];
+	const lastTap = taps.length ? taps[taps.length - 1].ms / 1000 : 0;
+	const length = Math.ceil(sampleRate * (spec.predelay / 1000 + lastTap + spec.decay * 1.1));
+	const pre = Math.round((sampleRate * spec.predelay) / 1000);
+	const k = Math.exp((-6.91 / spec.decay) / sampleRate); // -60 dB after `decay` seconds
+	const a = Math.exp((-2 * Math.PI * spec.tone) / sampleRate);
+	const channels = /** @type {[Float32Array, Float32Array]} */ ([new Float32Array(length), new Float32Array(length)]);
+	channels.forEach((out, c) => {
+		const rand = seededRandom(9001 + c * 77 + name.length);
+		let env = 1;
+		let lp = 0;
+		for (let i = pre; i < length; i++) {
+			lp = (1 - a) * (rand() * 2 - 1) + a * lp;
+			out[i] = lp * env;
+			env *= k;
+		}
+		if (pre < length) out[pre] += 0.5; // early reflection
+		for (const tap of taps) {
+			const at = pre + Math.round((sampleRate * tap.ms) / 1000) + c * Math.round(sampleRate * 0.004);
+			// A short, slightly blurred copy of the voice: a few samples, not a click.
+			for (let j = 0; j < 48 && at + j < length; j++) out[at + j] += tap.gain * 4 * Math.exp(-j / 6) * (j % 2 ? 0.6 : 1);
+		}
+	});
+	let energy = 0;
+	for (const ch of channels) for (const v of ch) energy += v * v;
+	const norm = 1 / Math.sqrt(energy / 2 || 1);
+	for (const ch of channels) for (let i = 0; i < ch.length; i++) ch[i] *= norm;
+	return channels;
+}
+
+/** Floating things drawn over the picture, under the text, with their usual colour. */
+export const PARTICLES = {
+	none: { label: 'None', color: '#ffffff' },
+	dust: { label: 'Dust in light', color: '#fff6dc' },
+	snow: { label: 'Snow', color: '#ffffff' },
+	rain: { label: 'Rain', color: '#dfe8f5' },
+	bokeh: { label: 'Bokeh', color: '#ffe2b0' },
+	fireflies: { label: 'Fireflies', color: '#e6ff8a' },
+	stars: { label: 'Twinkling stars', color: '#ffffff' },
+	petals: { label: 'Falling leaves', color: '#e09a4f' },
+	embers: { label: 'Rising embers', color: '#ffb04a' },
+	bubbles: { label: 'Bubbles', color: '#e6f4ff' }
 };
 
 /** @returns {Record<string, any>} A complete default reel (no content). */
@@ -80,7 +216,9 @@ export function defaultReel() {
 			volume: 1,
 			fadeInMs: 0,
 			fadeOutMs: 800,
-			bed: { type: 'none', volume: 0.06 }
+			bed: { type: 'none', volume: 0.06 },
+			// Space around the voice (REVERBS) and how much of it is heard.
+			reverb: { type: 'none', mix: 0.25 }
 		},
 		// How ayahs split into screens (max base letters, 0 = one ayah per screen) and how long a
 		// background shot lasts at least; changing them re-splits screens and re-plans shots.
@@ -107,7 +245,15 @@ export function defaultReel() {
 			grade: { ...GRADES.none },
 			blurPx: 0,
 			vignette: 0.35,
-			grain: 0
+			grain: 0,
+			// Everything below is off by default and drawn as a pure function of t.
+			particles: { type: 'none', amount: 0.5, size: 1, speed: 1, color: '#fff6dc' },
+			lightLeak: { amount: 0, color: '#ff9a4d', speed: 1 },
+			rays: { amount: 0, angle: 20 },
+			fog: 0,
+			bloom: 0,
+			flicker: 0,
+			letterbox: 0
 		},
 		frame: { enabled: false, insetPct: 5, radiusPct: 4, color: '#000000' },
 		labels: {
@@ -193,6 +339,76 @@ export const LOOKS = {
 		highlight: { style: 'spotlight', color: '#fff8e1', dim: 0.55, glow: 10, scale: 1.04 },
 		effects: { darken: 0.38, grade: { ...GRADES.autumn }, vignette: 0.45, grain: 0.16 },
 		frame: { enabled: true, insetPct: 5, radiusPct: 4 }
+	},
+	'golden-hour': {
+		label: 'Golden hour',
+		text: { font: 'QC Amiri Quran', sizePct: 6.2, color: '#fff6e0' },
+		highlight: { style: 'glow', color: '#ffd27a', scale: 1.06, glow: 18 },
+		effects: { darken: 0.3, grade: { ...GRADES.golden }, vignette: 0.45, rays: { amount: 0.45 }, lightLeak: { amount: 0.35 }, particles: { type: 'dust', amount: 0.45, color: '#fff2cc' } }
+	},
+	'night-sky': {
+		label: 'Night sky',
+		text: { font: 'QC Nastaliq', sizePct: 5.4, color: '#eef2ff', lineHeight: 2.3 },
+		highlight: { style: 'reveal', color: '#c7d2fe', glow: 14, scale: 1 },
+		effects: { darken: 0.45, grade: { ...GRADES.night }, vignette: 0.6, particles: { type: 'stars', amount: 0.6, color: '#ffffff' } }
+	},
+	'rainy-window': {
+		label: 'Rainy window',
+		text: { font: 'QC Harmattan Bold', sizePct: 6, color: '#eef3f7' },
+		highlight: { style: 'karaoke', color: '#bfe3ff', dim: 0.5, glow: 0, scale: 1 },
+		effects: { darken: 0.42, grade: { ...GRADES.muted, warmth: -0.2 }, vignette: 0.5, fog: 0.3, particles: { type: 'rain', amount: 0.6, color: '#dfe8f5' } }
+	},
+	'first-snow': {
+		label: 'First snow',
+		text: { font: 'QC Mirza', sizePct: 6.4, color: '#ffffff' },
+		highlight: { style: 'glow', color: '#cfe8ff', scale: 1.06, glow: 14 },
+		effects: { darken: 0.35, grade: { ...GRADES.night, warmth: -0.15 }, vignette: 0.45, particles: { type: 'snow', amount: 0.55, color: '#ffffff' } }
+	},
+	fireflies: {
+		label: 'Fireflies',
+		text: { font: 'QC Scheherazade Bold', sizePct: 6, color: '#fbfbea' },
+		highlight: { style: 'spotlight', color: '#e6ff8a', dim: 0.5, glow: 16, scale: 1.05 },
+		effects: { darken: 0.5, grade: { ...GRADES.night, saturation: 0.7 }, vignette: 0.6, particles: { type: 'fireflies', amount: 0.55, color: '#e6ff8a' }, bloom: 0.25 }
+	},
+	'bold-pop': {
+		label: 'Bold pop',
+		text: { font: 'QC Lalezar', sizePct: 6.6, color: '#ffffff', lineHeight: 1.7 },
+		highlight: { style: 'glow', color: '#ffe14d', scale: 1.14, glow: 22 },
+		effects: { darken: 0.42, vignette: 0.5, particles: { type: 'bokeh', amount: 0.45, color: '#ffe2b0' } }
+	},
+	'ruqaa-ink': {
+		label: 'Ruqaa ink',
+		text: { font: 'QC Ruqaa Ink', sizePct: 6.6, lineHeight: 2 },
+		highlight: { style: 'reveal', color: '#ffffff', glow: 0, scale: 1 },
+		effects: { darken: 0.3, grade: { ...GRADES.autumn }, vignette: 0.5, lightLeak: { amount: 0.25 } },
+		split: { maxChars: 18 }
+	},
+	'kufi-fun': {
+		label: 'Kufi colour',
+		text: { font: 'QC Reem Kufi Fun', sizePct: 6.2, lineHeight: 1.9 },
+		highlight: { style: 'single', color: '#ffffff', glow: 0, scale: 1 },
+		effects: { darken: 0.4, vignette: 0.5 },
+		split: { maxChars: 0 }
+	},
+	'old-film': {
+		label: 'Old film',
+		text: { font: 'QC Katibeh', sizePct: 6.8, color: '#f5ecd6' },
+		highlight: { style: 'none' },
+		effects: { darken: 0.35, grade: { ...GRADES.autumn, saturation: 0.45 }, vignette: 0.7, grain: 0.3, flicker: 0.5, letterbox: 0.6 },
+		split: { maxChars: 22 }
+	},
+	'clean-modern': {
+		label: 'Clean modern',
+		text: { font: 'QC Cairo', sizePct: 5.6, color: '#ffffff' },
+		highlight: { style: 'karaoke', color: '#7dd3fc', dim: 0.45, glow: 0, scale: 1 },
+		effects: { darken: 0.45, vignette: 0.3, letterbox: 0.35 }
+	},
+	'misty-morning': {
+		label: 'Misty morning',
+		text: { font: 'QC Amiri Quran', sizePct: 6.4, color: '#f4f6f2' },
+		highlight: { style: 'none' },
+		effects: { darken: 0.3, grade: { ...GRADES.muted }, vignette: 0.45, fog: 0.55, bloom: 0.2 },
+		split: { maxChars: 22, minShotMs: 2500 }
 	}
 };
 
@@ -476,10 +692,10 @@ export function checkReel(reel) {
 	if (!reel.audio?.src) errors.push('audio.src is missing');
 	if (!(reel.durationMs > 0)) errors.push('durationMs must be > 0');
 	if (!reel.screens?.length) errors.push('no screens');
-	if (!reel.backgrounds?.length) warnings.push('no backgrounds: the reel will be black');
-	if (!FONTS.some((f) => f.family === reel.text?.font)) errors.push(`unknown font ${reel.text?.font}`);
+	if (!reel.backgrounds?.length) warnings.push('No photos yet, so the reel is black. Add photos in the Picture tab.');
+	if (!FONTS.some((f) => f.family === reel.text?.font)) errors.push(`Unknown font ${reel.text?.font}. Choose a font in the Text tab.`);
 	if (!HIGHLIGHT_STYLES.includes(reel.highlight?.style))
-		errors.push(`unknown highlight style ${reel.highlight?.style}`);
+		errors.push(`Unknown highlight style ${reel.highlight?.style}. Choose one in the Highlight tab.`);
 	let previousEnd = 0;
 	let lastEnd = 0;
 	(reel.screens ?? []).forEach((screen, i) => {
@@ -496,7 +712,7 @@ export function checkReel(reel) {
 	if (reel.durationMs > 0 && lastEnd > reel.durationMs + 50)
 		errors.push('screens run past durationMs');
 	if (reel.durationMs > 60_000)
-		warnings.push(`reel lasts ${Math.round(reel.durationMs / 1000)} s; reels perform best at 15–30 s`);
-	if (reel.text?.sizePct < 4) warnings.push('text is smaller than 4% of the height: hard to read on a phone');
+		warnings.push(`The reel lasts ${Math.round(reel.durationMs / 1000)} seconds. Reels work best between 15 and 30: make a new reel with fewer ayahs.`);
+	if (reel.text?.sizePct < 4) warnings.push('The text is under 4% of the height, hard to read on a phone. Raise Size in the Text tab.');
 	return { ok: errors.length === 0, errors, warnings };
 }

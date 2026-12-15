@@ -2,6 +2,7 @@
 	import { GRADES, MOTIONS, planShots } from '../../../shared/reel.js';
 	import { api, mediaUrl } from '../api.js';
 	import Color from '../controls/Color.svelte';
+	import SectionHead from '../controls/SectionHead.svelte';
 	import Slider from '../controls/Slider.svelte';
 	import Toggle from '../controls/Toggle.svelte';
 
@@ -62,7 +63,7 @@
 </script>
 
 <section class="group">
-	<h3>Shots</h3>
+	<SectionHead title="Shots" {reel} paths={['split.minShotMs', 'transition.durationMs']} />
 	<div class="shots">
 		{#each reel.backgrounds as bg, i (i)}
 			<div class="shot">
@@ -70,9 +71,9 @@
 				<div class="meta">
 					<span class="mono">{(bg.startMs / 1000).toFixed(1)}–{(bg.endMs / 1000).toFixed(1)} s</span>
 					<select bind:value={bg.motion} aria-label="Camera move of shot {i + 1}">
-						{#each MOTIONS as m (m)}<option value={m}>{m}</option>{/each}
+						{#each MOTIONS as m (m)}<option value={m}>{m === 'none' ? 'Still' : m[0].toUpperCase() + m.slice(1).replace('-', ' ')}</option>{/each}
 					</select>
-					<label class="replace">
+					<label class="filebutton small">
 						Replace
 						<input type="file" accept="image/jpeg,image/png,image/webp" onchange={(e) => replaceImage(i, e.currentTarget.files)} />
 					</label>
@@ -81,8 +82,8 @@
 		{/each}
 	</div>
 	<div class="row">
-		<label class="button">
-			{busy ? 'Uploading…' : 'Add images'}
+		<label class="filebutton">
+			{busy ? 'Uploading' : 'Add images'}
 			<input type="file" multiple accept="image/jpeg,image/png,image/webp" onchange={(e) => addImages(e.currentTarget.files)} />
 		</label>
 		<button onclick={() => recut(pool)} disabled={!pool.length}>Re-cut</button>
@@ -92,21 +93,22 @@
 	{#if pool.length > 1}
 		<div class="pool">
 			{#each pool as src (src)}
-				<button class="chip" title="Remove this image and re-cut" onclick={() => removeFromPool(src)}>
-					<img src={mediaUrl(projectId, src)} alt="" /> ×
+				<button class="chip" title="Remove this image and re-cut" aria-label="Remove this image and re-cut" onclick={() => removeFromPool(src)}>
+					<img src={mediaUrl(projectId, src)} alt="" />
+					<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
 				</button>
 			{/each}
 		</div>
 	{/if}
 	<p class="hint">Cuts land on screen changes. Nature and objects only, no people.</p>
-	{#if error}<p class="error">{error}</p>{/if}
+	{#if error}<p class="error">Could not use the image: {error}. Try a JPEG, PNG or WebP file.</p>{/if}
 </section>
 
 <section class="group">
-	<h3>Grade</h3>
+	<SectionHead title="Grade" {reel} paths={['effects.grade']} />
 	<div class="grades">
 		{#each Object.keys(GRADES) as name (name)}
-			<button onclick={() => setGrade(/** @type {any} */ (name))}>{name}</button>
+			<button class="grade" onclick={() => setGrade(/** @type {any} */ (name))}>{name}</button>
 		{/each}
 	</div>
 	<Slider label="Brightness" bind:value={reel.effects.grade.brightness} min={0.5} max={1.4} step={0.01} digits={2} />
@@ -116,7 +118,7 @@
 </section>
 
 <section class="group">
-	<h3>Effects</h3>
+	<SectionHead title="Light and focus" {reel} paths={['effects.darken', 'effects.vignette', 'effects.grain', 'effects.blurPx']} />
 	<Slider label="Darken" bind:value={reel.effects.darken} min={0} max={0.85} step={0.01} digits={2} />
 	<Slider label="Vignette" bind:value={reel.effects.vignette} min={0} max={1} step={0.01} digits={2} />
 	<Slider label="Grain" bind:value={reel.effects.grain} min={0} max={0.6} step={0.01} digits={2} />
@@ -124,7 +126,7 @@
 </section>
 
 <section class="group">
-	<h3>Frame</h3>
+	<SectionHead title="Frame" {reel} paths={['frame']} />
 	<Toggle label="Rounded inset" bind:checked={reel.frame.enabled} />
 	{#if reel.frame.enabled}
 		<Slider label="Margin" bind:value={reel.frame.insetPct} min={1} max={15} step={0.5} digits={1} unit="%" />
@@ -145,14 +147,13 @@
 		align-items: center;
 		padding: 6px;
 		border: 1px solid var(--line);
-		border-radius: var(--radius);
-		background: var(--bg);
+		border-radius: var(--r-panel);
 	}
 	.shot img {
 		width: 54px;
 		height: 96px;
 		object-fit: cover;
-		border-radius: 4px;
+		border-radius: var(--r-control);
 	}
 	.meta {
 		display: grid;
@@ -164,30 +165,6 @@
 		gap: 6px;
 		margin-top: 4px;
 	}
-	label.button,
-	label.replace {
-		position: relative;
-		overflow: hidden;
-		cursor: pointer;
-		border: 1px solid var(--line);
-		border-radius: 6px;
-		padding: 6px 10px;
-		background: var(--panel-2);
-	}
-	label.replace {
-		padding: 3px 8px;
-		font-size: 12px;
-		color: var(--muted);
-	}
-	label input[type='file'] {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		cursor: pointer;
-	}
-	label:focus-within {
-		outline: 2px solid var(--accent);
-	}
 	.pool {
 		display: flex;
 		flex-wrap: wrap;
@@ -197,8 +174,7 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 6px 2px 2px;
-		font-size: 12px;
+		padding: 2px 7px 2px 2px;
 		color: var(--muted);
 	}
 	.chip img {
@@ -207,15 +183,18 @@
 		object-fit: cover;
 		border-radius: 3px;
 	}
+	.chip:hover:not(:disabled) {
+		color: var(--danger);
+	}
 	.grades {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px;
 		margin-bottom: 4px;
 	}
-	.grades button {
+	.grade {
 		text-transform: capitalize;
-		padding: 4px 9px;
+		padding: 4px 10px;
 	}
 	.error {
 		color: var(--danger);

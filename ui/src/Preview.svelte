@@ -76,8 +76,9 @@
 	.frame {
 		position: relative;
 		overflow: hidden;
-		border-radius: 10px;
-		box-shadow: 0 0 0 1px var(--line), 0 20px 60px rgba(0, 0, 0, 0.5);
+		border-radius: var(--r-panel);
+		background: #000;
+		box-shadow: var(--shadow);
 	}
 	.host {
 		position: absolute;
