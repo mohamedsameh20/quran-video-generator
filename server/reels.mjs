@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { applyLook, checkReel, defaultReel, deepMerge, LOOKS, normalizeReel, planShots } from '../shared/reel.js';
+import { applyLook, checkReel, DEFAULT_RECITER, defaultReel, deepMerge, LOOKS, normalizeReel, planShots } from '../shared/reel.js';
 import { buildSegmentation, shiftWordTimings } from './lib.mjs';
 import {
 	APP_DIR,
@@ -18,8 +18,6 @@ import {
 
 export const PROJECTS_DIR = process.env.QR_PROJECTS ?? join(APP_DIR, 'projects');
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
-/** Default screen width in base letters: 2–5 words, one or two lines at 5–6% height. */
-const DEFAULT_MAX_CHARS = 28;
 
 /** @param {string} id */
 function assertId(id) {
@@ -130,7 +128,7 @@ export function segmentationToScreens(segmentation, displayWords) {
  * @returns {Promise<{ id: string; reel: Record<string, any>; check: ReturnType<typeof checkReel>; timing_providers: unknown[] }>} New project.
  */
 export async function createReel(args) {
-	const reciter = args.reciter ?? 'Alafasy_128kbps';
+	const reciter = args.reciter ?? DEFAULT_RECITER;
 	const lookName = args.look ?? 'pop';
 	if (!LOOKS[lookName]) throw new Error(`Unknown look "${lookName}"`);
 	const recitation = await fetchRecitation({ ...args, reciter, gap_ms: 0 });
@@ -140,7 +138,8 @@ export async function createReel(args) {
 		throw new Error(`Word timings failed validation: ${JSON.stringify(failed)}`);
 	}
 	const words = appSurahWords(args.surah);
-	const lookMax = /** @type {any} */ (LOOKS[lookName]).maxCharsPerScreen;
+	const lookSplit = { ...defaultReel().split, .../** @type {any} */ (LOOKS[lookName]).split };
+	const maxChars = args.max_chars_per_screen ?? lookSplit.maxChars;
 	const segmentation = buildSegmentation(
 		args.surah,
 		timings.ayahs.map((ayah, i) => ({
@@ -150,7 +149,7 @@ export async function createReel(args) {
 			words: shiftWordTimings(ayah.words, recitation.timeline[i].trim_start_ms ?? 0, recitation.timeline[i].duration_ms),
 			texts: words[ayah.ayah]
 		})),
-		{ maxChars: args.max_chars_per_screen ?? lookMax ?? DEFAULT_MAX_CHARS }
+		{ maxChars }
 	);
 	const screens = segmentationToScreens(segmentation, (ayah) => words[ayah]);
 
@@ -173,7 +172,7 @@ export async function createReel(args) {
 	}
 
 	let reel = deepMerge(defaultReel(), {
-		title: args.title ?? `${surahName} ${args.surah}:${args.from}-${args.to} · ${reciterName}`,
+		title: args.title ?? `${surahName} ${args.surah}:${args.from === args.to ? args.from : `${args.from}-${args.to}`} · ${reciterName}`,
 		durationMs: recitation.total_ms,
 		source: {
 			surah: args.surah,
@@ -188,14 +187,19 @@ export async function createReel(args) {
 			loudness: recitation.loudness
 		},
 		audio: { src: 'media/recitation.wav' },
-		screens,
-		backgrounds: planShots(screens, recitation.total_ms, bgPaths, { seed: args.surah * 1000 + args.from }),
 		labels: {
 			reciter: { text: reciterName },
 			surah: { text: info?.surah_name_arabic ?? '' }
 		}
 	});
+	// Look first (no screens yet, so it does not re-split), then the screens split for it.
 	reel = applyLook(reel, lookName);
+	reel.split = { ...lookSplit, maxChars };
+	reel.screens = screens;
+	reel.backgrounds = planShots(screens, recitation.total_ms, bgPaths, {
+		seed: args.surah * 1000 + args.from,
+		minShotMs: lookSplit.minShotMs
+	});
 	if (args.overrides) reel = deepMerge(reel, args.overrides);
 	const saved = await saveReel(id, reel);
 	return {

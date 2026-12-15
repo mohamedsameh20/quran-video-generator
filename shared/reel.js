@@ -1,7 +1,12 @@
 // Shared reel model: defaults, fonts, looks and pure timing helpers. Runs in Node (server, MCP,
 // tests) and in the browser (editor, render page). No DOM, no Node APIs.
 
+import { splitAyahChunks } from './split.js';
+
 export const REEL_VERSION = 1;
+
+/** Default reciter (EveryAyah folder): Mahmoud Khalil Al-Hussary, chosen by the user. */
+export const DEFAULT_RECITER = 'Husary_128kbps';
 
 /**
  * Quran-ready fonts served from /assets/fonts. All of them cover every character of the QPC Hafs
@@ -74,6 +79,9 @@ export function defaultReel() {
 			fadeOutMs: 800,
 			bed: { type: 'none', volume: 0.06 }
 		},
+		// How ayahs split into screens (max base letters, 0 = one ayah per screen) and how long a
+		// background shot lasts at least; changing them re-splits screens and re-plans shots.
+		split: { maxChars: 28, minShotMs: 3500 },
 		screens: [],
 		backgrounds: [],
 		transition: { durationMs: 800 },
@@ -87,6 +95,7 @@ export function defaultReel() {
 			wordSpacingEm: 0.12,
 			shadow: { color: '#000000', blur: 18, opacity: 0.75 },
 			fadeMs: 200,
+			fadeOutMs: 0,
 			ayahNumber: false
 		},
 		highlight: { style: 'glow', color: '#facc15', scale: 1.12, dim: 0.45, glow: 16, rampMs: 120 },
@@ -122,14 +131,26 @@ export const LOOKS = {
 		highlight: { style: 'single', color: '#fff8e1', scale: 1, glow: 0 },
 		effects: { darken: 0.3, grade: { ...GRADES.golden }, vignette: 0.5, grain: 0.18 },
 		frame: { enabled: false },
-		maxCharsPerScreen: 0
+		split: { maxChars: 0 }
 	},
+	// The dominant reels look (reels-research.md): a phrase of 2–5 words holds for 2–4 s, enters
+	// with a quick fade, no word highlight, large thin naskh in warm white, dark muted picture, and
+	// the shot changes with the phrases.
 	phrase: {
 		label: 'Phrase (no highlight)',
-		text: { font: 'QC Amiri Quran', sizePct: 6.2, color: '#ededE6' },
+		text: {
+			font: 'QC Amiri Quran',
+			sizePct: 6.8,
+			color: '#edede6',
+			lineHeight: 1.9,
+			widthPct: 90,
+			fadeMs: 220,
+			fadeOutMs: 180,
+			shadow: { blur: 24, opacity: 0.8 }
+		},
 		highlight: { style: 'none' },
-		effects: { darken: 0.3, grade: { ...GRADES.muted }, vignette: 0.5, grain: 0.15 },
-		maxCharsPerScreen: 24
+		effects: { darken: 0.4, grade: { ...GRADES.muted }, vignette: 0.55, grain: 0.12 },
+		split: { maxChars: 22, minShotMs: 2500 }
 	},
 	karaoke: {
 		label: 'Karaoke',
@@ -209,12 +230,73 @@ export function normalizeReel(reel) {
 export function applyLook(reel, name) {
 	const look = LOOKS[name];
 	if (!look) throw new Error(`Unknown look "${name}". Known: ${Object.keys(LOOKS).join(', ')}`);
-	const { label: _label, maxCharsPerScreen: _max, ...style } = look;
+	const { label: _label, ...style } = look;
 	const defaults = defaultReel();
 	// Start each styled section from the defaults so switching looks does not keep stale values.
-	const base = { ...reel };
-	for (const key of ['text', 'highlight', 'effects', 'frame']) base[key] = defaults[key];
-	return { ...deepMerge(base, style), look: name };
+	let next = { ...reel };
+	for (const key of ['text', 'highlight', 'effects', 'frame', 'split']) next[key] = defaults[key];
+	next = { ...deepMerge(next, style), look: name };
+	const before = reel.split ?? defaults.split;
+	if (next.screens?.length && (before.maxChars !== next.split.maxChars || before.minShotMs !== next.split.minShotMs))
+		next = resplitScreens(next, next.split);
+	return next;
+}
+
+/**
+ * Re-splits every ayah into screens of at most `maxChars` base letters (0 = whole ayah), keeping
+ * word timings, then re-plans the background shots so cuts still land on screen changes. The
+ * screen change sits in the pause, at most 300 ms before the next screen's first word.
+ * @param {Record<string, any>} reel Reel with screens.
+ * @param {{ maxChars?: number; minShotMs?: number }} split New split settings (merged into reel.split).
+ * @returns {Record<string, any>} New reel.
+ */
+export function resplitScreens(reel, split) {
+	const settings = { ...defaultReel().split, ...reel.split, ...split };
+	/** @type {Array<{ startMs: number; endMs: number; endsAyah: boolean; words: any[] }>} */
+	const ayahs = [];
+	for (const screen of reel.screens) {
+		const last = ayahs[ayahs.length - 1];
+		const ayah = screen.words[0]?.ayah;
+		if (last && ayah !== undefined && last.words[0].ayah === ayah && Math.abs(last.endMs - screen.startMs) < 2) {
+			last.endMs = screen.endMs;
+			last.endsAyah = Boolean(screen.endsAyah);
+			last.words.push(...screen.words);
+		} else {
+			ayahs.push({ startMs: screen.startMs, endMs: screen.endMs, endsAyah: Boolean(screen.endsAyah), words: [...screen.words] });
+		}
+	}
+	const screens = [];
+	for (const ayah of ayahs) {
+		const chunks = splitAyahChunks(
+			ayah.words.map((w) => ({ text: w.text, startMs: w.startMs - ayah.startMs, endMs: w.endMs - ayah.startMs })),
+			{ maxChars: settings.maxChars }
+		);
+		const bounds = [ayah.startMs];
+		for (let k = 1; k < chunks.length; k++) {
+			const previousEnd = ayah.words[chunks[k - 1][1]].endMs;
+			const nextStart = ayah.words[chunks[k][0]].startMs;
+			bounds.push(Math.round(nextStart - Math.min(Math.max(0, nextStart - previousEnd) / 2, 300)));
+		}
+		bounds.push(ayah.endMs);
+		chunks.forEach(([first, last], k) => {
+			const words = ayah.words.slice(first, last + 1);
+			screens.push({
+				startMs: bounds[k],
+				endMs: bounds[k + 1],
+				ayah: words[words.length - 1].ayah,
+				endsAyah: k === chunks.length - 1 && ayah.endsAyah,
+				words
+			});
+		});
+	}
+	const sources = [...new Set((reel.backgrounds ?? []).map((/** @type {any} */ b) => b.src))];
+	const seed = reel.source ? reel.source.surah * 1000 + reel.source.from : 1;
+	return {
+		...reel,
+		split: settings,
+		screens,
+		backgrounds: planShots(screens, reel.durationMs, sources, { seed, minShotMs: settings.minShotMs })
+	};
 }
 
 /**

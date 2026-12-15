@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { deepMerge, FONTS, HIGHLIGHT_STYLES, LOOKS, MOTIONS, GRADES, AUDIO_BEDS } from '../shared/reel.js';
+import { DEFAULT_RECITER, deepMerge, FONTS, HIGHLIGHT_STYLES, LOOKS, MOTIONS, GRADES, AUDIO_BEDS } from '../shared/reel.js';
 import { planClips } from '../server/lib.mjs';
 import { APP_DIR, CACHE_DIR, fetchRecitation, getAyahs, getWordTimings, RECITER_NAMES, searchBackgrounds } from '../server/pipeline.mjs';
 import { validateExport } from '../server/validate.mjs';
@@ -83,7 +83,7 @@ const RANGE = {
 	from: { type: 'integer', minimum: 1, description: 'First ayah' },
 	to: { type: 'integer', minimum: 1, description: 'Last ayah (inclusive)' }
 };
-const RECITER = { type: 'string', description: `EveryAyah folder, default Alafasy_128kbps. Known: ${Object.keys(RECITER_NAMES).join(', ')}` };
+const RECITER = { type: 'string', description: `EveryAyah folder, default ${DEFAULT_RECITER} (Al-Hussary). Known: ${Object.keys(RECITER_NAMES).join(', ')}` };
 const ID = { type: 'string', description: 'Project id (from create_reel or list_reels)' };
 
 const TOOLS = [
@@ -98,7 +98,7 @@ const TOOLS = [
 		description: 'Measures the real recitation (silence-trimmed) and splits an ayah range into clips of at most max_seconds at ayah boundaries. Use it to find 15–30 s reels in a longer passage.',
 		inputSchema: { type: 'object', properties: { ...RANGE, reciter: RECITER, max_seconds: { type: 'number', description: 'Default 30' } }, required: ['surah', 'from', 'to'] },
 		run: async (/** @type {any} */ a) => {
-			const reciter = a.reciter ?? 'Alafasy_128kbps';
+			const reciter = a.reciter ?? DEFAULT_RECITER;
 			const maxSeconds = Math.min(180, Math.max(8, a.max_seconds ?? 30));
 			const recitation = await fetchRecitation({ ...a, reciter, gap_ms: 0 });
 			const clips = planClips(recitation.timeline.map((t) => t.duration_ms), maxSeconds * 1000 - 300);
@@ -120,7 +120,7 @@ const TOOLS = [
 		name: 'check_timings',
 		description: 'Validated word timings for a range (quran-align, Zipformer fallback). create_reel does this itself; call it only to diagnose a failing range.',
 		inputSchema: { type: 'object', properties: { ...RANGE, reciter: RECITER }, required: ['surah', 'from', 'to'] },
-		run: (/** @type {any} */ a) => getWordTimings({ ...a, reciter: a.reciter ?? 'Alafasy_128kbps' })
+		run: (/** @type {any} */ a) => getWordTimings({ ...a, reciter: a.reciter ?? DEFAULT_RECITER })
 	},
 	{
 		name: 'search_backgrounds',

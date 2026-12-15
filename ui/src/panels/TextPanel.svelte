@@ -1,5 +1,5 @@
 <script>
-	import { FONTS } from '../../../shared/reel.js';
+	import { FONTS, resplitScreens } from '../../../shared/reel.js';
 	import Color from '../controls/Color.svelte';
 	import Slider from '../controls/Slider.svelte';
 	import Toggle from '../controls/Toggle.svelte';
@@ -8,6 +8,14 @@
 	let { reel = $bindable() } = $props();
 
 	// Live sample: the reel's own first screen, so each font shows the real text and its marks.
+	/** @param {number} maxChars */
+	function resplit(maxChars) {
+		const next = resplitScreens($state.snapshot(reel), { maxChars });
+		reel.split = next.split;
+		reel.screens = next.screens;
+		reel.backgrounds = next.backgrounds;
+	}
+
 	const sample = $derived(
 		reel.screens[0]?.words
 			.slice(0, 3)
@@ -56,8 +64,26 @@
 </section>
 
 <section class="group">
-	<h3>Timing</h3>
+	<h3>Phrases</h3>
+	<div class="field">
+		<label for="phrase-length">Phrase length</label>
+		<input
+			id="phrase-length"
+			type="range"
+			min="0"
+			max="60"
+			step="2"
+			value={reel.split.maxChars}
+			oninput={(e) => resplit(Number(e.currentTarget.value))}
+		/>
+		<span class="mono value">{reel.split.maxChars ? `${reel.split.maxChars} letters` : 'ayah'}</span>
+	</div>
+	<p class="hint">
+		{reel.screens.length} screens. Splits fall on waqf marks and the reciter's pauses; about 20 letters gives
+		2–5 word phrases, 0 shows one ayah per screen.
+	</p>
 	<Slider label="Fade in" bind:value={reel.text.fadeMs} min={0} max={600} step={10} unit=" ms" />
+	<Slider label="Fade out" bind:value={reel.text.fadeOutMs} min={0} max={600} step={10} unit=" ms" />
 	<Toggle label="Ayah number" bind:checked={reel.text.ayahNumber} />
 </section>
 
@@ -121,5 +147,9 @@
 	}
 	input:not([type]) {
 		min-width: 0;
+	}
+	.value {
+		min-width: 48px;
+		text-align: right;
 	}
 </style>

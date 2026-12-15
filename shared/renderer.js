@@ -284,10 +284,14 @@ export function createRenderer(container, options) {
 			const fade = Math.max(1, reel.text.fadeMs);
 			// The first screen is on screen at 0 s (no fade): reels start on the first word.
 			let opacity = shownStart <= 0 ? 1 : Math.min(1, (t - shownStart) / fade);
-			const next = reel.screens[screenIndex + 1];
-			const gapAfter = !next || next.startMs > screen.endMs + 50;
-			if (gapAfter && screenIndex < reel.screens.length - 1)
-				opacity = Math.min(opacity, (screen.endMs - t) / fade);
+			if (screenIndex < reel.screens.length - 1) {
+				const next = reel.screens[screenIndex + 1];
+				const gapAfter = next.startMs > screen.endMs + 50;
+				const out = gapAfter ? Math.max(fade, reel.text.fadeOutMs) : reel.text.fadeOutMs;
+				// In "single" mode only the last word of a screen fades out with it.
+				const lastShown = hl.style !== 'single' || key.endsWith(`:${screen.words.length - 1}`);
+				if (out > 0 && lastShown) opacity = Math.min(opacity, (screen.endMs - t) / out);
+			}
 			screenEl.style.opacity = String(Math.max(0, opacity));
 			styleWords(words, t);
 		}

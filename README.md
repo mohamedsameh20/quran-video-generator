@@ -33,7 +33,8 @@ capture, `QR_CAPTURE_PAGES` (2), `PEXELS_API_KEY` / `PIXABAY_API_KEY` for backgr
 
 | Path | What |
 | --- | --- |
-| `shared/reel.js` | reel model: defaults, fonts, looks, highlight styles, timing helpers, `checkReel`, `planShots` |
+| `shared/reel.js` | reel model: defaults, fonts, looks, highlight styles, timing helpers, `checkReel`, `planShots`, `resplitScreens` |
+| `shared/split.js` | splits ayahs into screens at waqf marks and pauses (agent and editor) |
 | `shared/reel.schema.json` | JSON Schema of `reel.json` (the agent reads it through `get_reel_schema`) |
 | `shared/renderer.js` | draws a reel at time t into the DOM; editor preview and export both use it |
 | `server/index.mjs` | local server: API, media (with Range), render queue, UI |

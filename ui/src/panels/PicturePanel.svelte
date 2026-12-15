@@ -8,7 +8,6 @@
 	/** @type {{ reel: Record<string, any>; projectId: string }} */
 	let { reel = $bindable(), projectId } = $props();
 
-	let minShotS = $state(3.5);
 	let busy = $state(false);
 	let error = $state('');
 
@@ -18,7 +17,7 @@
 	/** @param {string[]} sources */
 	function recut(sources) {
 		reel.backgrounds = planShots(reel.screens, reel.durationMs, sources, {
-			minShotMs: minShotS * 1000,
+			minShotMs: reel.split.minShotMs,
 			seed: Math.floor(Math.random() * 1e9)
 		});
 	}
@@ -88,7 +87,7 @@
 		</label>
 		<button onclick={() => recut(pool)} disabled={!pool.length}>Re-cut</button>
 	</div>
-	<Slider label="Min shot" bind:value={minShotS} min={1} max={10} step={0.5} digits={1} unit=" s" />
+	<Slider label="Min shot" bind:value={reel.split.minShotMs} min={1000} max={10000} step={250} unit=" ms" />
 	<Slider label="Crossfade" bind:value={reel.transition.durationMs} min={0} max={1500} step={50} unit=" ms" />
 	{#if pool.length > 1}
 		<div class="pool">

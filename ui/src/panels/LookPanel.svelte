@@ -7,7 +7,7 @@
 	/** @param {string} name */
 	function apply(name) {
 		const next = applyLook($state.snapshot(reel), name);
-		for (const key of ['text', 'highlight', 'effects', 'frame', 'look']) reel[key] = next[key];
+		for (const key of ['text', 'highlight', 'effects', 'frame', 'split', 'screens', 'backgrounds', 'look']) reel[key] = next[key];
 	}
 </script>
 
@@ -24,7 +24,7 @@
 			</button>
 		{/each}
 	</div>
-	<p class="hint">Phrase-length looks change how the verses split into screens only when the agent builds a new reel.</p>
+	<p class="hint">Some looks also change how the ayahs split into screens (Text → Phrase length).</p>
 </section>
 
 <style>

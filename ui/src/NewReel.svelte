@@ -1,6 +1,6 @@
 <script>
 	import { onMount } from 'svelte';
-	import { LOOKS } from '../../shared/reel.js';
+	import { DEFAULT_RECITER, LOOKS } from '../../shared/reel.js';
 	import { api } from './api.js';
 
 	/** @type {{ oncreated: (id: string) => void; onclose: () => void }} */
@@ -9,7 +9,7 @@
 	let surah = $state(1);
 	let from = $state(1);
 	let to = $state(4);
-	let reciter = $state('Alafasy_128kbps');
+	let reciter = $state(DEFAULT_RECITER);
 	let look = $state('pop');
 	let backgrounds = $state('');
 	/** @type {Record<string, string>} */

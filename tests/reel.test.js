@@ -13,6 +13,7 @@ import {
 	motionTransform,
 	normalizeReel,
 	planShots,
+	resplitScreens,
 	screenAt,
 	wordState
 } from '../shared/reel.js';
@@ -178,5 +179,57 @@ describe('segmentationToScreens', () => {
 			{ startMs: 0, endMs: 1500, ayah: 1, endsAyah: false, words: [{ text: 'w1', ayah: 1, word: 1, startMs: 100, endMs: 500 }, { text: 'w2', ayah: 1, word: 2, startMs: 600, endMs: 1200 }] },
 			{ startMs: 1500, endMs: 3000, ayah: 1, endsAyah: true, words: [{ text: 'w3', ayah: 1, word: 3, startMs: 1600, endMs: 2500 }] }
 		]);
+	});
+});
+
+describe('resplitScreens', () => {
+	// One ayah of 8 words, 600 ms each with 100 ms gaps, a long pause after word 4.
+	const words = Array.from({ length: 8 }, (_, i) => ({
+		text: ['قُلۡ', 'يَٰعِبَادِيَ', 'ٱلَّذِينَ', 'أَسۡرَفُواْ', 'عَلَىٰٓ', 'أَنفُسِهِمۡ', 'لَا', 'تَقۡنَطُواْ'][i],
+		ayah: 53,
+		word: i + 1,
+		startMs: 1000 + i * 700 + (i >= 4 ? 800 : 0),
+		endMs: 1600 + i * 700 + (i >= 4 ? 800 : 0)
+	}));
+	const reel = normalizeReel({
+		durationMs: 8000,
+		audio: { src: 'a.wav' },
+		screens: [{ startMs: 0, endMs: 8000, ayah: 53, endsAyah: true, words }],
+		backgrounds: [{ src: 'media/a.jpg', startMs: 0, endMs: 8000, motion: 'zoom-in' }]
+	});
+
+	it('splits into phrases at the pause, keeps every word and covers the ayah', () => {
+		const out = resplitScreens(reel, { maxChars: 22 });
+		expect(out.screens.length).toBeGreaterThan(1);
+		expect(out.screens.flatMap((s) => s.words)).toEqual(words);
+		expect(out.screens[0].startMs).toBe(0);
+		expect(out.screens[out.screens.length - 1].endMs).toBe(8000);
+		for (let i = 1; i < out.screens.length; i++) {
+			expect(out.screens[i].startMs).toBe(out.screens[i - 1].endMs);
+			// The change sits before the first word of the screen, in the pause.
+			expect(out.screens[i].startMs).toBeLessThanOrEqual(out.screens[i].words[0].startMs);
+			expect(out.screens[i].startMs).toBeGreaterThanOrEqual(out.screens[i - 1].words.at(-1).endMs);
+		}
+		expect(out.screens.map((s) => s.endsAyah)).toEqual(out.screens.map((_, i) => i === out.screens.length - 1));
+		expect(out.split.maxChars).toBe(22);
+		expect(checkReel(out).ok).toBe(true);
+	});
+
+	it('joins the phrases back into one screen per ayah with 0', () => {
+		const phrases = resplitScreens(reel, { maxChars: 16 });
+		const whole = resplitScreens(phrases, { maxChars: 0 });
+		expect(whole.screens).toHaveLength(1);
+		expect(whole.screens[0]).toMatchObject({ startMs: 0, endMs: 8000, endsAyah: true });
+		expect(whole.screens[0].words).toEqual(words);
+	});
+
+	it('applying the phrase look re-splits; going back to pop restores longer screens', () => {
+		const phrase = applyLook(reel, 'phrase');
+		expect(phrase.split.maxChars).toBe(22);
+		expect(phrase.screens.length).toBeGreaterThan(1);
+		expect(phrase.highlight.style).toBe('none');
+		const pop = applyLook(phrase, 'pop');
+		expect(pop.split.maxChars).toBe(defaultReel().split.maxChars);
+		expect(pop.screens.length).toBeLessThanOrEqual(phrase.screens.length);
 	});
 });
