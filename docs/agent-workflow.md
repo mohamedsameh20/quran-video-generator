@@ -5,8 +5,9 @@ Workflow:
 1. Pick a passage. get_ayahs to read it; plan_clips (max_seconds 30) to measure the real recitation
    and find 15–30 s clips at ayah boundaries. Dua, tawba, hope and mercy passages work well.
 2. Backgrounds: 3–6 portrait still images that fit the mood (rain, autumn road, misty forest, night
-   sky, sea, mountains, a lamp, a window). search_backgrounds if a key is set, or local files. Look at
-   every image first: no people, faces, silhouettes or hands, even small or far away.
+   sky, sea, mountains, a lamp, a window). search_backgrounds (Openverse, CC0, no key needed) returns
+   a thumbnail per result; look at every one first: real photos only (no paintings or artworks), no
+   people, faces, silhouettes or hands, even small or far away. Vary the shots (wide, close, light, dark) and keep one mood per reel.
 3. create_reel with surah/from/to, look and backgrounds. The reciter is Al-Hussary
    (Husary_128kbps, the default) unless the person asks for another. Pick the look for the passage:
    pop (default, gold glow), cinematic-word (one word at a time), phrase (no highlight, short

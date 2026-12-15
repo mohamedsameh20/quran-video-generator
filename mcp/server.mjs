@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DEFAULT_RECITER, deepMerge, FONTS, HIGHLIGHT_STYLES, LOOKS, MOTIONS, GRADES, AUDIO_BEDS } from '../shared/reel.js';
 import { planClips } from '../server/lib.mjs';
-import { APP_DIR, CACHE_DIR, fetchRecitation, getAyahs, getWordTimings, RECITER_NAMES, searchBackgrounds } from '../server/pipeline.mjs';
+import { APP_DIR, CACHE_DIR, cachedDownload, fetchRecitation, run, getAyahs, getWordTimings, RECITER_NAMES, searchBackgrounds } from '../server/pipeline.mjs';
 import { validateExport } from '../server/validate.mjs';
 
 const PORT = Number(process.env.QR_PORT ?? 5177);
@@ -124,13 +124,34 @@ const TOOLS = [
 	},
 	{
 		name: 'search_backgrounds',
-		description: 'Searches Pexels/Pixabay for nature photos (needs PEXELS_API_KEY or PIXABAY_API_KEY). Results mentioning people are dropped, but LOOK at the preview before using one: no people, no faces, no silhouettes.',
+		description:
+			'Searches portrait background photos: Openverse by default (CC0/public domain, no key, no attribution), or Pexels/Pixabay when their key is set. Results whose tags mention people are dropped, and a thumbnail of each result is returned in order: LOOK at every one: use only real photos (no paintings, artworks or museum objects) with no people, faces, silhouettes or hands; tags often miss them. Pass the chosen download_url values to create_reel.',
 		inputSchema: {
 			type: 'object',
-			properties: { query: { type: 'string', description: 'Mood words: rain, autumn road, misty forest, night sky, sea, lamp, bench…' }, per_page: { type: 'integer' }, source: { type: 'string', enum: ['pexels', 'pixabay'] } },
+			properties: {
+				query: { type: 'string', description: 'Mood in plain words: misty forest, rain window, autumn road, night sky, calm sea, desert dunes, old lamp…' },
+				per_page: { type: 'integer', description: 'Default 8' },
+				source: { type: 'string', enum: ['openverse', 'pexels', 'pixabay'] }
+			},
 			required: ['query']
 		},
-		run: (/** @type {any} */ a) => searchBackgrounds({ ...a, kind: 'photo', orientation: 'portrait' })
+		run: async (/** @type {any} */ a) => {
+			const result = await searchBackgrounds({ per_page: 8, ...a, kind: 'photo', orientation: 'portrait' });
+			/** @type {string[]} */
+			const images = [];
+			for (const item of result.items) {
+				try {
+					// The full image when the preview fails: the agent must see every result it may use.
+					const thumb = await cachedDownload(String(item.preview)).catch(() => cachedDownload(String(item.download_url)));
+					const { stdout } = await run('ffmpeg', ['-v', 'error', '-i', thumb.path, '-vf', 'scale=220:-2', '-frames:v', '1', '-q:v', '5', '-f', 'mjpeg', '-']);
+					images.push(stdout.toString('base64'));
+					item.thumbnail_index = images.length;
+				} catch {
+					item.thumbnail_index = null;
+				}
+			}
+			return { ...result, images };
+		}
 	},
 	{
 		name: 'get_reel_schema',

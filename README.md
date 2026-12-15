@@ -27,7 +27,8 @@ server itself when it is not running.
 
 Environment: `QR_PORT` (5177), `QR_PROJECTS` (projects/), `QR_CACHE` (defaults to QuranCaption's
 agent cache when it exists, so downloads and timings are shared), `QR_GPU=0` to turn off GPU
-capture, `QR_CAPTURE_PAGES` (2), `PEXELS_API_KEY` / `PIXABAY_API_KEY` for background search.
+capture, `QR_CAPTURE_PAGES` (2), `PEXELS_API_KEY` / `PIXABAY_API_KEY` (optional: background search uses Openverse, CC0 and public
+domain only, when no key is set).
 
 ## Layout
 

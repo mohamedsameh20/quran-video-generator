@@ -13,6 +13,7 @@ import {
 	getWordTimings,
 	RECITER_NAMES,
 	resolveSource,
+	run,
 	writeJsonAtomic
 } from './pipeline.mjs';
 
@@ -92,6 +93,19 @@ export async function importMedia(id, source, name) {
 }
 
 /**
+ * How much an image must be enlarged to cover a frame (object-fit: cover); above ~1.25 it looks soft.
+ * @param {string} path Image file.
+ * @param {number} width Frame width.
+ * @param {number} height Frame height.
+ * @returns {Promise<number>} Scale factor (≤ 1 means no enlargement).
+ */
+export async function coverUpscale(path, width, height) {
+	const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path]);
+	const [w, h] = stdout.toString().trim().split(',').map(Number);
+	return w > 0 && h > 0 ? Math.max(width / w, height / h) : Infinity;
+}
+
+/**
  * Turns QuranCaption segmentation (screens with relative word times) into reel screens with
  * absolute times.
  * @param {{ segments: Array<Record<string, any>> }} segmentation Output of buildSegmentation.
@@ -165,10 +179,16 @@ export async function createReel(args) {
 	await copyFile(recitation.audio_path, join(dir, 'media', 'recitation.wav'));
 
 	const bgPaths = [];
+	/** @type {string[]} */
+	const warnings = [];
 	for (const [i, source] of (args.backgrounds ?? []).entries()) {
 		const ext = extname(source.split('?')[0]).toLowerCase();
 		if (ext && !IMAGE_EXT.has(ext)) throw new Error(`Only still images are supported as backgrounds for now: ${basename(source)}`);
-		bgPaths.push(await importMedia(id, source, `bg-${i + 1}`));
+		const src = await importMedia(id, source, `bg-${i + 1}`);
+		bgPaths.push(src);
+		const upscale = await coverUpscale(join(dir, src), 1080, 1920);
+		if (upscale > 1.25)
+			warnings.push(`${src} (${basename(source.split('?')[0])}) is small: stretched ${upscale.toFixed(1)}× to fill the frame, it will look soft. Pick a larger image.`);
 	}
 
 	let reel = deepMerge(defaultReel(), {
@@ -202,6 +222,7 @@ export async function createReel(args) {
 	});
 	if (args.overrides) reel = deepMerge(reel, args.overrides);
 	const saved = await saveReel(id, reel);
+	saved.check.warnings.push(...warnings);
 	return {
 		id,
 		...saved,

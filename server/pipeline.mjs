@@ -125,7 +125,14 @@ export async function cachedDownload(url, headers = {}) {
 	const ext = extname(new URL(url).pathname).toLowerCase() || '.bin';
 	const path = join(CACHE_DIR, 'http', `${contentHash(url).slice(0, 32)}${ext}`);
 	if (!existsSync(path)) {
-		const response = await fetch(url, { headers });
+		const init = { headers: { 'user-agent': 'quran-reels/0.1 (local tool)', ...headers } };
+		let response = await fetch(url, init);
+		// Rate limits (Wikimedia, Pixabay): wait as asked, twice at most.
+		for (let attempt = 1; response.status === 429 && attempt <= 2; attempt++) {
+			const wait = Math.min(10, Number(response.headers.get('retry-after')) || 2 * attempt);
+			await new Promise((r) => setTimeout(r, wait * 1000));
+			response = await fetch(url, init);
+		}
 		if (!response.ok) throw new Error(`Download failed (${response.status}) for ${url}`);
 		await mkdir(dirname(path), { recursive: true });
 		const tmp = `${path}.${process.pid}.tmp`;
@@ -540,23 +547,75 @@ export async function getWordTimings(args) {
 // ───────────────────────────── outils : fonds ─────────────────────────────
 
 /**
- * Recherche des fonds nature (photos ou vidéos) sur Pexels ou Pixabay, sans personnes.
- * @param {{ query: string; orientation?: 'portrait' | 'landscape'; kind?: 'photo' | 'video'; source?: 'pexels' | 'pixabay'; per_page?: number }} args Arguments de l'outil.
+ * Wikimedia's own 330 px thumbnail (a standard width; others are refused) of a Commons file (Openverse cannot render those).
+ * @param {string} url upload.wikimedia.org file URL.
+ * @returns {string | null} Thumbnail URL, or null for other hosts.
+ */
+export function wikimediaThumb(url) {
+	const m = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/([0-9a-f])\/([0-9a-f]{2})\/([^/?#]+)$/.exec(url);
+	return m ? `https://upload.wikimedia.org/wikipedia/commons/thumb/${m[1]}/${m[2]}/${m[3]}/330px-${m[3]}` : null;
+}
+
+/**
+ * Searches nature/object backgrounds (Openverse without a key, else Pexels or Pixabay) and drops
+ * results whose title or tags mention people.
+ * @param {{ query: string; orientation?: 'portrait' | 'landscape'; kind?: 'photo' | 'video'; source?: 'openverse' | 'pexels' | 'pixabay'; per_page?: number }} args Arguments de l'outil.
  * @returns {Promise<{ source: string; items: Array<Record<string, unknown>> }>} Résultats filtrés.
  */
 export async function searchBackgrounds(args) {
 	const kind = args.kind ?? 'photo';
 	const orientation = args.orientation ?? 'portrait';
 	const perPage = Math.min(Math.max(args.per_page ?? 10, 3), 40);
+	// Stock sites: steer to nature so results do not drift to people (Openverse uses args.query).
 	const query = /nature|landscape|forest|sea|ocean|mountain|sky|desert|river|cloud/i.test(
 		args.query
 	)
 		? args.query
 		: `${args.query} nature`;
-	const source = args.source ?? (process.env.PEXELS_API_KEY ? 'pexels' : 'pixabay');
+	const source =
+		args.source ??
+		(process.env.PEXELS_API_KEY ? 'pexels' : process.env.PIXABAY_API_KEY ? 'pixabay' : 'openverse');
 	/** @type {Array<Record<string, any>>} */
 	let items = [];
-	if (source === 'pexels') {
+	if (source === 'openverse') {
+		// Openverse (openly licensed images, no API key). CC0 and public domain only: no
+		// attribution needed in the reel or its caption. Objects (lamp, window) are allowed, so
+		// the query is sent as written.
+		if (kind === 'video') throw new Error('Openverse has no videos; search photos');
+		const params = new URLSearchParams({
+			q: args.query,
+			license: 'cc0,pdm',
+			aspect_ratio: orientation === 'portrait' ? 'tall' : 'wide',
+			size: 'large',
+			mature: 'false',
+			// Rawpixel and StockSnap URLs serve reduced files (~1000–1440 px) whatever size the
+			// metadata gives; the WordPress photo directory and Wikimedia serve real sizes.
+			excluded_source: 'rawpixel,stocksnap',
+			page_size: String(Math.min(perPage * 2, 40))
+		});
+		const response = await fetch(`https://api.openverse.org/v1/images/?${params}`, {
+			headers: { 'user-agent': 'quran-reels/0.1 (local tool)' }
+		});
+		if (!response.ok) throw new Error(`Openverse error ${response.status}`);
+		const data = await response.json();
+		items = data.results
+			.filter((/** @type {any} */ r) => (orientation !== 'portrait' || r.height >= r.width * 1.2) && Math.max(r.width, r.height) >= 1600)
+			.map((/** @type {any} */ r) => ({
+				id: `openverse-${r.id}`,
+				download_url: r.url,
+				width: r.width,
+				height: r.height,
+				preview: wikimediaThumb(r.url) ?? r.thumbnail,
+				page_url: r.foreign_landing_url,
+				author: r.creator ?? null,
+				license: `${r.license}${r.license_version ? ` ${r.license_version}` : ''}`,
+				provider: r.source,
+				description: [r.title, ...(r.tags ?? []).map((/** @type {any} */ t) => t.name)].filter(Boolean).join(', ')
+			}))
+			// WordPress photo directory first (full size, no rate limit), Wikimedia after.
+			.sort((a, b) => Number(a.provider === 'wikimedia') - Number(b.provider === 'wikimedia'))
+			.slice(0, perPage);
+	} else if (source === 'pexels') {
 		const key = process.env.PEXELS_API_KEY;
 		if (!key) throw new Error('PEXELS_API_KEY is not set');
 		const endpoint =
@@ -649,7 +708,10 @@ export async function searchBackgrounds(args) {
 	}
 	return {
 		source,
-		license_note: `${source} content license: free to use, credit appreciated; do not redistribute unmodified.`,
+		license_note:
+			source === 'openverse'
+				? 'CC0 / public domain only: free to use, no attribution needed.'
+				: `${source} content license: free to use, credit appreciated; do not redistribute unmodified.`,
 		items: items.filter(
 			(item) => item.download_url && !mentionsPeople(String(item.description ?? ''))
 		)
