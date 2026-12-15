@@ -1,0 +1,11 @@
+{
+	"context": { "fileName": ["AGENTS.md"] },
+	"mcpServers": {
+		"quran-reels": {
+			"command": "node",
+			"args": ["mcp/server.mjs"],
+			"cwd": ".",
+			"timeout": 600000
+		}
+	}
+}

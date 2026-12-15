@@ -1,0 +1,8 @@
+{
+	"mcpServers": {
+		"quran-reels": {
+			"command": "node",
+			"args": ["${workspaceFolder}/mcp/server.mjs"]
+		}
+	}
+}

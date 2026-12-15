@@ -1,6 +1,7 @@
 {
 	"mcpServers": {
 		"quran-reels": {
+			"type": "stdio",
 			"command": "node",
 			"args": ["mcp/server.mjs"]
 		}

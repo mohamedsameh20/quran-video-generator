@@ -4,3 +4,8 @@ projects/*
 !projects/.gitkeep
 *.tmp
 .env
+.server.log
+.cli-images/
+assets/mushaf/fonts/
+library/*
+!library/.gitkeep

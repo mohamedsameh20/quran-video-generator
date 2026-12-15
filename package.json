@@ -1,16 +1,20 @@
 {
-	"name": "quran-reels",
+	"name": "quran-video-generator",
 	"private": true,
 	"version": "0.1.0",
 	"type": "module",
-	"description": "Quran recitation reels: an agent makes the first cut, a localhost editor tweaks it, headless Chromium renders it.",
+	"description": "Quran recitation reels (9:16 videos) from a real mushaf: pick ayahs, let any AI agent (OpenCode, Claude Code, Codex, Gemini CLI, Cursor\u2026) finish the reel over MCP, review and export locally. No paid APIs.",
 	"license": "CC-BY-NC-4.0",
 	"scripts": {
 		"start": "node server/index.mjs",
+		"up": "node scripts/up.mjs",
 		"dev": "node server/index.mjs --dev",
 		"build": "vite build",
 		"test": "vitest --run",
-		"mcp": "node mcp/server.mjs"
+		"mcp": "node mcp/server.mjs",
+		"setup": "node scripts/setup.mjs",
+		"doctor": "node scripts/setup.mjs --check",
+		"tool": "node mcp/cli.mjs"
 	},
 	"dependencies": {
 		"playwright-core": "^1.59.1"
@@ -20,5 +24,12 @@
 		"svelte": "^5.61.0",
 		"vite": "^8.4.3",
 		"vitest": "^4.0.0"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/mohamedsameh20/quran-video-generator.git"
+	},
+	"engines": {
+		"node": ">=20"
 	}
 }
