@@ -15,7 +15,13 @@ Sources: <https://github.com/google/fonts/tree/main/ofl>.
 | QC Aref Ruqaa              | QCArefRuqaa.ttf                      | Aref Ruqaa Bold          | renamed, Quranic marks aliased                              |
 | QC Lateef                  | Lateef-Regular.ttf                   | Lateef                   | none (unmodified, "Lateef" is a Reserved Font Name)         |
 
-All of them cover every character of the app's QPC Hafs text (`static/quran`). Display fonts that
+Latin label font (reciter name and other Latin labels burned into the reel):
+
+| CSS family | File | Source | Changes |
+| --- | --- | --- | --- |
+| Cormorant Garamond | CormorantGaramond-VF.ttf | Cormorant Garamond [wght] (google/fonts, OFL-cormorantgaramond.txt) | none (variable font, weights 300–700) |
+
+All of the Arabic fonts above cover every character of the app's QPC Hafs text (`static/quran`). Display fonts that
 lacked Quranic marks got cmap aliases to the closest existing mark (U+06E1 → sukun, U+0657 → damma,
 small high madda → madda…), so the mark still attaches to its letter. Missing small waqf signs
 (U+06D6–U+06DC) and small letters (small waw/ya/meem/noon, U+06E2/E5–E8/ED) map to an empty

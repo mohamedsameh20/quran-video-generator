@@ -27,6 +27,9 @@ export const FONTS = [
 	{ family: 'QC Aref Ruqaa', file: 'QCArefRuqaa.ttf', kind: 'ruqaa', marks: false }
 ];
 
+/** Latin font of the labels (reciter name), bundled so every machine renders the reel the same. */
+export const LABEL_FONT = { family: 'Cormorant Garamond', file: 'CormorantGaramond-VF.ttf', weight: 600 };
+
 /** Font that draws ayah numbers (its Arabic-Indic digits carry the end-of-ayah ornament). */
 export const AYAH_NUMBER_FONT = 'QPC Hafs';
 
@@ -108,7 +111,7 @@ export function defaultReel() {
 		},
 		frame: { enabled: false, insetPct: 5, radiusPct: 4, color: '#000000' },
 		labels: {
-			reciter: { show: true, text: '', yPct: 90, sizePct: 1.6, color: '#ffffff', opacity: 0.8 },
+			reciter: { show: true, text: '', yPct: 90, sizePct: 1.9, color: '#ffffff', opacity: 0.8 },
 			surah: { show: false, text: '', yPct: 10, sizePct: 2.4, color: '#ffffff', opacity: 0.9 }
 		},
 		overlays: []

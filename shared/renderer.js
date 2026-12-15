@@ -5,6 +5,7 @@
 import {
 	AYAH_NUMBER_FONT,
 	FONTS,
+	LABEL_FONT,
 	arabicDigits,
 	backgroundsAt,
 	currentWordIndex,
@@ -78,7 +79,7 @@ export function createRenderer(container, options) {
 		overlayImages = await syncImages(overlaysLayer, overlayImages, reel.overlays, 'qr-overlay');
 		buildLabels();
 		shownKey = '';
-		const fonts = [reel.text.font];
+		const fonts = [reel.text.font, LABEL_FONT.family];
 		if (reel.text.ayahNumber) fonts.push(AYAH_NUMBER_FONT);
 		const sample = reel.screens[0]?.words.map((/** @type {any} */ w) => w.text).join(' ') || 'بِسۡمِ';
 		await Promise.all(fonts.map((f) => doc.fonts.load(`64px "${f}"`, sample)));
@@ -170,7 +171,7 @@ export function createRenderer(container, options) {
 				color: label.color,
 				opacity: String(label.opacity),
 				fontFamily: arabic ? `"${reel.text.font}", serif` : '',
-				letterSpacing: arabic ? '0' : '0.18em',
+				letterSpacing: arabic ? '0' : '0.22em',
 				textTransform: arabic ? 'none' : 'uppercase'
 			});
 			labelsLayer.append(node);
@@ -427,10 +428,13 @@ let fontFacesInjected = false;
 export function injectFontFaces(fontBase) {
 	if (fontFacesInjected || typeof document === 'undefined') return;
 	fontFacesInjected = true;
-	const css = FONTS.map(
-		(f) =>
-			`@font-face{font-family:"${f.family}";src:url("${fontBase}${f.file}") format("truetype");font-display:block;}`
-	).join('\n');
+	const css = [
+		...FONTS.map(
+			(f) =>
+				`@font-face{font-family:"${f.family}";src:url("${fontBase}${f.file}") format("truetype");font-display:block;}`
+		),
+		`@font-face{font-family:"${LABEL_FONT.family}";src:url("${fontBase}${LABEL_FONT.file}") format("truetype");font-weight:300 700;font-display:block;}`
+	].join('\n');
 	const style = document.createElement('style');
 	style.dataset.qr = 'fonts';
 	style.textContent = css;
@@ -459,7 +463,7 @@ function injectBaseStyles(doc) {
 .qr-word{display:inline-block;transform-origin:50% 55%;white-space:nowrap;}
 .qr-ayah-number{display:inline-block;margin-inline-start:0.15em;}
 .qr-labels{position:absolute;inset:0;pointer-events:none;}
-.qr-label{position:absolute;left:0;right:0;transform:translateY(-50%);text-align:center;font-family:Inter,"Noto Sans","DejaVu Sans",sans-serif;font-weight:500;text-shadow:0 1px 8px rgba(0,0,0,.6);}
+.qr-label{position:absolute;left:0;right:0;transform:translateY(-50%);text-align:center;font-family:"Cormorant Garamond",serif;font-weight:600;text-shadow:0 1px 8px rgba(0,0,0,.6);}
 .qr-overlays{position:absolute;inset:0;pointer-events:none;}
 .qr-overlay{position:absolute;transform:translate(-50%,-50%);height:auto;}
 `;
