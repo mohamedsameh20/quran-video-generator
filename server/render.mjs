@@ -15,11 +15,11 @@ import { loadReel, projectDir } from './reels.mjs';
 
 
 // Browsers capturing frames in parallel during export (see renderReel). Each costs ~0.3 GB of RAM.
-// 8 cores: 3 (a 21.7 s reel: 1 → 58 s, 2 → 36 s, 3 → 30 s, 4 → 28.5 s; by then x264 and the
-// browsers fill every core).
+// Default 2: a 21.7 s reel takes 1 → 58 s, 2 → 36 s (186 CPU-s), 3 → 30 s (209 CPU-s), 4 → 28.5 s;
+// 2 is faster than one browser with less CPU; 3+ fill every core for a few seconds more.
 const CAPTURE_BROWSERS = Math.max(
 	1,
-	Math.round(Number(process.env.QR_CAPTURE_BROWSERS ?? process.env.QR_CAPTURE_PAGES) || Math.min(3, Math.floor(availableParallelism() / 2)))
+	Math.round(Number(process.env.QR_CAPTURE_BROWSERS ?? process.env.QR_CAPTURE_PAGES) || Math.min(2, Math.floor(availableParallelism() / 2)))
 );
 // veryfast at CRF 18 matches medium at CRF 20 (SSIM 20.1 vs 20.3 dB on a grainy reel) with ~2.6×
 // less CPU and a ~5% bigger file.

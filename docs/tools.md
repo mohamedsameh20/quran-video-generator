@@ -189,7 +189,7 @@ Renders single frames exactly as the export will (same renderer) and returns the
 
 ## render_reel
 
-Exports projects/<id>/out/reel.mp4 (1080×1920, H.264 + AAC) plus cover.jpg and caption.txt. About 1.5× real time. Waits up to wait_seconds (default 240), then returns the job state; call again with job_id to keep waiting.
+Exports projects/<id>/out/reel.mp4 (1080×1920, H.264 + AAC) plus cover.jpg and caption.txt. About 1.7× real time. Waits up to wait_seconds (default 240), then returns the job state; call again with job_id to keep waiting.
 
 | Argument | Type | Required | Notes |
 | --- | --- | --- | --- |
