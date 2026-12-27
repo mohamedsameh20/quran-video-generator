@@ -1,10 +1,12 @@
 // Reel projects on disk (projects/<id>/reel.json + media/ + out/) and the agent's first cut:
 // ayah range → recitation + validated timings → screens → backgrounds → reel.json.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { applyLook, checkReel, DEFAULT_RECITER, defaultReel, deepMerge, LOOKS, normalizeReel, planShots } from '../shared/reel.js';
 import { buildSegmentation, shiftWordTimings } from './lib.mjs';
+import { passage } from './mushaf.mjs';
 import {
 	APP_DIR,
 	appSurahWords,
@@ -58,22 +60,76 @@ export function listProjects() {
 		.sort((a, b) => b.modified - a.modified);
 }
 
-/** @param {string} id @returns {Promise<Record<string, any>>} Normalized reel. */
-export async function loadReel(id) {
+/** Revision of a reel.json: changes with its content, also when the file is edited by hand. @param {string} text */
+const revisionOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+
+/** @param {string} id @returns {Promise<string>} */
+async function readReelFile(id) {
 	const path = join(projectDir(id), 'reel.json');
 	if (!existsSync(path)) throw new Error(`No project "${id}"`);
-	return normalizeReel(JSON.parse(await readFile(path, 'utf8')));
+	return readFile(path, 'utf8');
 }
 
+/** @param {string} id @returns {Promise<Record<string, any>>} Normalized reel. */
+export async function loadReel(id) {
+	return normalizeReel(JSON.parse(await readReelFile(id)));
+}
+
+/** A reel with its revision (see updateReel). @param {string} id */
+export async function loadReelRevision(id) {
+	const text = await readReelFile(id);
+	return { reel: normalizeReel(JSON.parse(text)), rev: revisionOf(text) };
+}
+
+/** Current revision of a reel, for the editor to notice changes. @param {string} id */
+export const reelRevision = async (id) => revisionOf(await readReelFile(id));
+
 /**
- * Saves a reel (normalized) and returns it with its check.
+ * Saves a reel (normalized) and returns it with its check and new revision. To change a reel that
+ * exists, use updateReel: it does not lose an edit made at the same time.
  * @param {string} id Project id.
  * @param {Record<string, any>} reel Reel.
  */
 export async function saveReel(id, reel) {
 	const normalized = normalizeReel(reel);
-	await writeJsonAtomic(join(projectDir(id), 'reel.json'), normalized);
-	return { reel: normalized, check: checkReel(normalized) };
+	const path = join(projectDir(id), 'reel.json');
+	await writeJsonAtomic(path, normalized);
+	return { reel: normalized, check: checkReel(normalized), rev: revisionOf(await readFile(path, 'utf8')) };
+}
+
+/** @type {Map<string, Promise<unknown>>} last change of each project */
+const changes = new Map();
+
+/**
+ * Changes a reel, one change at a time per project, so the editor's autosave and the agent's tools
+ * never overwrite each other.
+ * @param {string} id Project id.
+ * @param {(reel: Record<string, any>) => Record<string, any> | Promise<Record<string, any>>} change Returns the new reel.
+ * @param {{ baseRev?: string }} [options] baseRev: the revision the change was made from. When the
+ *   reel moved on, nothing is saved and an error with status 409 carries the current reel.
+ */
+export function updateReel(id, change, options = {}) {
+	const work = async () => {
+		const { reel, rev } = await loadReelRevision(id);
+		if (options.baseRev && options.baseRev !== rev)
+			throw Object.assign(new Error('The reel changed since it was read'), { status: 409, body: { reel, rev } });
+		return saveReel(id, await change(reel));
+	};
+	const result = (changes.get(id) ?? Promise.resolve()).then(work, work);
+	const settled = result.catch(() => undefined).then(() => {
+		if (changes.get(id) === settled) changes.delete(id);
+	});
+	changes.set(id, settled);
+	return result;
+}
+
+/**
+ * Applies a look and/or a partial reel (objects merge, arrays replace).
+ * @param {string} id Project id.
+ * @param {{ look?: string; patch?: Record<string, any> }} edit
+ */
+export function patchReel(id, { look, patch }) {
+	return updateReel(id, (reel) => deepMerge(look ? applyLook(reel, look) : reel, patch ?? {}));
 }
 
 /**
@@ -145,27 +201,31 @@ export function segmentationToScreens(segmentation, displayWords) {
  * @returns {Promise<{ reel: Record<string, any>; check: ReturnType<typeof checkReel>; added: string[] }>}
  */
 export async function addBackgrounds(id, sources, options = {}) {
-	const reel = await loadReel(id);
 	const dir = projectDir(id);
 	/** @type {string[]} */
-	const kept = options.replace ? [] : [...new Set((reel.backgrounds ?? []).map((/** @type {any} */ b) => b.src))];
 	const added = [];
+	/** @type {string[]} */
 	const warnings = [];
+	const inUse = new Set(((await loadReel(id)).backgrounds ?? []).map((/** @type {any} */ b) => b.src));
 	for (const entry of sources) {
 		const source = typeof entry === 'string' ? entry : entry.path;
 		const ext = extname(source.split('?')[0]).toLowerCase();
 		if (ext && !IMAGE_EXT.has(ext)) throw new Error(`Only still images are supported as backgrounds for now: ${basename(source)}`);
 		const name = typeof entry === 'string' ? `bg-${Date.now().toString(36)}-${added.length + 1}` : `bg-${entry.name}`;
-		const src = kept.includes(`media/${name}${ext}`) ? `media/${name}${ext}` : await importMedia(id, source, name);
+		const src = inUse.has(`media/${name}${ext}`) ? `media/${name}${ext}` : await importMedia(id, source, name);
 		added.push(src);
 		const upscale = await coverUpscale(join(dir, src), 1080, 1920);
 		if (upscale > 1.25) warnings.push(`${src} is small: stretched ${upscale.toFixed(1)}× to fill the frame, it will look soft.`);
 	}
-	reel.backgrounds = planShots(reel.screens, reel.durationMs, [...new Set([...kept, ...added])], {
-		seed: (reel.source?.surah ?? 1) * 1000 + (reel.source?.from ?? 1),
-		minShotMs: reel.split?.minShotMs
+	// The files are ready: change the reel as it is now, not as it was before the downloads.
+	const saved = await updateReel(id, (reel) => {
+		const kept = options.replace ? [] : reel.backgrounds.map((/** @type {any} */ b) => b.src);
+		reel.backgrounds = planShots(reel.screens, reel.durationMs, [...new Set([...kept, ...added])], {
+			seed: (reel.source?.surah ?? 1) * 1000 + (reel.source?.from ?? 1),
+			minShotMs: reel.split?.minShotMs
+		});
+		return reel;
 	});
-	const saved = await saveReel(id, reel);
 	saved.check.warnings.push(...warnings);
 	return { ...saved, added };
 }
@@ -236,8 +296,9 @@ export async function createReel(args) {
 			reciterName,
 			surahName,
 			surahNameArabic: info?.surah_name_arabic ?? null,
-			translations: info?.ayahs.map((a) => ({ ayah: a.ayah, text: a.translation })) ?? [],
-			translationName: info?.translation_name ?? null,
+			// Offline: the same translation from the app's own files.
+			translations: (info?.ayahs ?? passage(args).ayahs).map((a) => ({ ayah: a.ayah, text: a.translation })),
+			translationName: info?.translation_name ?? 'Saheeh International',
 			loudness: recitation.loudness,
 			moods: args.moods ?? []
 		},

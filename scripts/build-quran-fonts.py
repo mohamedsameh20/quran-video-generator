@@ -8,18 +8,29 @@ missing small waqf signs and small letters map to an empty zero-width mark, so s
 falls back to another font in the middle of a word. A font is refused if a letter or a basic
 haraka is missing. Prints, per font, which marks it shows (for FONTS[].marks in shared/reel.js).
 Adapted from QuranCaption scripts/build-quran-fonts.py.
+
+A fourth argument builds only the fonts whose name contains it, e.g. "Harmattan".
 """
 import sys, json, glob, collections
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import Glyph
+from fontTools.ttLib.tables.C_P_A_L_ import Color
 from fontTools.varLib import instancer
 
 SRC, OUT, QURAN = sys.argv[1:4]
+ONLY = sys.argv[4] if len(sys.argv) > 4 else ''
 ALIAS = {0x06E1: 0x0652, 0x0657: 0x064F, 0x065E: 0x064E, 0x0656: 0x0650,
          0x06DF: 0x0652, 0x06E0: 0x0652, 0x06EA: 0x0650, 0x06EB: 0x064E,
          0x06E4: 0x0653, 0x08F0: 0x064B, 0x08F1: 0x064C, 0x08F2: 0x064D}
 WAQF = set(range(0x06D6, 0x06DD))
 SMALL = {0x06E5, 0x06E6, 0x06E7, 0x06E8, 0x06ED, 0x06E2}
+# Marks the font has but draws in a way that can be misread: replaced even though they exist.
+# Harmattan's Quranic sukun is a small peak that looks like the three dots of sheen at reel size
+# (al-ʿusr read as al-ʿushr); its round sukun is clear.
+FORCE = {'QC Harmattan Bold': {0x06E1: 0x0652}}
+# Colour fonts whose own colours are too dark on photos: new palette, same order as the font's CPAL
+# (letter shade, letter, mark, mark shade, mark). Ruqaa Ink ships dark red and blue.
+RECOLOR = {'QC Ruqaa Ink': ['f2b84b', 'fff6e0', 'ffe3a3', 'f2b84b', 'ffe3a3']}
 BLANK = WAQF | SMALL | {0x065C, 0x06DE, 0x06E9, 0x06EC, 0x2060, 0x200A, 0x2009}
 
 # source file, family name, weight for variable fonts (None = static source).
@@ -28,13 +39,12 @@ BLANK = WAQF | SMALL | {0x065C, 0x06DE, 0x06E9, 0x06EC, 0x2060, 0x200A, 0x2009}
 # shadda or lose marks; Reem Kufi Ink is too dark to read on photos; Playpen Sans Arabic does not
 # take the blank mark; Alkalami, Ruwudu, Tajawal (no alef wasla), Blaka and Gulzar (no tatweel or
 # dagger alef) miss letters. IBM Plex Sans Arabic is renamed "QC Grotesk": "Plex" is a Reserved
-# Font Name.
+# Font Name. Reem Kufi Fun was removed on 2026-12-27: it draws the letter dots as hearts.
 FONTS = [
     ('Harmattan-Bold.ttf', 'QC Harmattan Bold', None),
     ('Mirza-Bold.ttf', 'QC Mirza', None),
     ('NotoNastaliqUrdu[wght].ttf', 'QC Nastaliq', 600),
     ('ArefRuqaaInk-Bold.ttf', 'QC Ruqaa Ink', None),
-    ('ReemKufiFun[wght].ttf', 'QC Reem Kufi Fun', 600),
     ('Kufam[wght].ttf', 'QC Kufam', 700),
     ('Rakkas-Regular.ttf', 'QC Rakkas', None),
     ('Lalezar-Regular.ttf', 'QC Lalezar', None),
@@ -96,6 +106,8 @@ def add_blank(font):
 
 report = []
 for src, family, wght in FONTS:
+    if ONLY not in family:
+        continue
     font = TTFont(f'{SRC}/{src}')
     if 'fvar' in font:
         font = instancer.instantiateVariableFont(font, {a.axisTag: (wght if a.axisTag == 'wght' else a.defaultValue) for a in font['fvar'].axes}, updateFontNames=False)
@@ -119,11 +131,19 @@ for src, family, wght in FONTS:
     if blank is None and any(cp not in ALIAS or ALIAS[cp] not in cmap for cp in missing):
         report.append(f"SKIP {family}: CFF font, cannot add a blank mark")
         continue
+    forced = {cp: cmap[to] for cp, to in FORCE.get(family, {}).items()}
+    added.update(forced)
     for table in font['cmap'].tables:
         if table.isUnicode():
             for cp, g in added.items():
                 if table.format != 4 or cp <= 0xFFFF:
                     table.cmap[cp] = g
+    if family in RECOLOR:
+        cpal = font['CPAL']
+        assert len(cpal.palettes) == 1 and len(cpal.palettes[0]) == len(RECOLOR[family])
+        cpal.palettes = [[Color(red=int(c[0:2], 16), green=int(c[2:4], 16), blue=int(c[4:6], 16), alpha=255) for c in RECOLOR[family]]]
+        if 'SVG ' in font:  # the same glyphs in the old colours, for browsers without COLR
+            del font['SVG ']
     rename(font, family)
     out = f"{OUT}/QC{family[3:].replace(' ', '')}.ttf"
     try:
@@ -134,5 +154,5 @@ for src, family, wght in FONTS:
     blanked = {cp for cp, g in added.items() if g == blank}
     marks = not (blanked & (WAQF | SMALL))
     still = [c for c in need if c not in TTFont(out).getBestCmap()]
-    report.append(f"OK {family} -> {out.split('/')[-1]} marks={'true' if marks else 'false'} aliased={len(added) - len(blanked)} blank={len(blanked)} still_missing={len(still)}")
+    report.append(f"OK {family} -> {out.split('/')[-1]} marks={'true' if marks else 'false'} aliased={len(added) - len(blanked) - len(forced)} forced={len(forced)} blank={len(blanked)} still_missing={len(still)}")
 print('\n'.join(report))

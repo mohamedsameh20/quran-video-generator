@@ -4,6 +4,27 @@ Start here in a new session. Rewritten 2026-12-15 at the end of session 3. Also 
 index (`MEMORY.md`), especially `qurancaption-web-mode`, `qurancaption-video-style-feedback`,
 `reciter-husary` and `no-paid-apis`.
 
+## Fixes and text features (session 5, 2026-12-27)
+
+- **Timings:** the "4× the median" rule stays, because most ayahs it refuses are ones where the
+  reciter repeats a phrase (quran-align `stats.insertions` > 0). New: a pause counted inside a long
+  word is cut out using the recording (`trimPausesInLongWords`), and a long word is accepted when
+  nothing is repeated. 2:255 works for Al-Hussary. The As-Sudais file has the aligner's crash log
+  before its JSON: skipped, so he works too.
+- **Editor and agent together:** `reel.json` has a revision (hash of the file). The editor saves
+  with `base_rev`, gets 409 when the reel moved on, and merges (`mergeReel`); it also polls
+  `?rev=1` and shows the agent's changes live. All server changes go through `updateReel` (one at a
+  time per project); `update_reel` uses `PATCH`. Undo is one step per gesture (`ui/src/history.js`).
+- **Auto-fit** (`text.autoFit`, on in every look, off in older reels), **translation line**
+  (`translation`, off by default, whole ayah, hidden over 220 characters), **sweep** highlight and
+  the `gold-sweep` look (instead of `kufi-fun`).
+- **Fonts:** Reem Kufi Fun removed (hearts for letter dots; `RETIRED_FONTS` maps old reels),
+  Harmattan uses the round sukun (its Quranic one read as the dots of sheen), Ruqaa Ink has a light
+  gold palette built into the file. All in `scripts/build-quran-fonts.py`.
+- **Phrases** never break next to illa ("no deity except | Him").
+- Careful: QPC page glyph codes only mean something with their own page's font; a wrong page shows
+  another surah's words without any error.
+
 ## Design: applied (session 4, 2026-12-15)
 
 The approved "Lapis" design is now the app theme: tokens live in `ui/src/app.css` (the separate
@@ -18,7 +39,7 @@ reference but is no longer linked from the editor. Next: the remaining plan belo
 ## More options (session 4, 2026-12-15)
 
 The person asked for "so many options": fancy fonts, more sounds and effects, and Reset buttons.
-- **Fonts:** 20 new Quran-ready OFL fonts (32 in all), grouped in the Text panel (Naskh, Mushaf,
+- **Fonts:** 20 new Quran-ready OFL fonts (32 in all, 31 since session 5), grouped in the Text panel (Naskh, Mushaf,
   Kufi, Ruqaa, Nastaliq, Display, Modern). Built by `scripts/build-quran-fonts.py` (fontTools via
   `nix-build '<nixpkgs>' -A python3Packages.fonttools`, run with PYTHONPATH; `nix-shell` failed
   here). Each was checked by eye; rejected ones and why are listed in the script. Most new fonts

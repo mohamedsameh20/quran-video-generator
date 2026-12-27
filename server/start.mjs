@@ -28,8 +28,11 @@ export async function startReel(args, job) {
 	job.progress = { step: 'timings', label: 'Word timings' };
 	const timings = await getWordTimings({ ...range, reciter });
 	if (!timings.all_valid) {
-		const bad = timings.ayahs.filter((a) => !a.valid).map((a) => a.ayah);
-		throw new Error(`No reliable word timings for ayah ${bad.join(', ')} with this reciter. Try Al-Hussary or Alafasy.`);
+		const bad = timings.ayahs.filter((a) => !a.valid);
+		const repeats = bad.some((a) => a.attempts.some((/** @type {any} */ x) => x.errors?.includes('the reciter repeats part of this ayah')));
+		throw new Error(
+			`No reliable word timings for ayah ${bad.map((a) => a.ayah).join(', ')} with this reciter${repeats ? ' (he repeats part of it)' : ''}. Try another reciter, for example Al-Hussary`
+		);
 	}
 	const text = passage(range);
 	const translation = text.ayahs.map((a) => `(${a.ayah}) ${a.translation}`).join(' ');

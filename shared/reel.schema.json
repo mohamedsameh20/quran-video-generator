@@ -309,7 +309,6 @@
 						"QC Mirza",
 						"QC Nastaliq",
 						"QC Ruqaa Ink",
-						"QC Reem Kufi Fun",
 						"QC Kufam",
 						"QC Rakkas",
 						"QC Lalezar",
@@ -390,6 +389,11 @@
 					"type": "number",
 					"default": 0,
 					"description": "Fade-out at the end of each screen before the next one (phrase look: 180)."
+				},
+				"autoFit": {
+					"type": "boolean",
+					"default": false,
+					"description": "Each phrase as large as fits the width (up to 1.5× sizePct); long ones shrink to fit. Looks turn it on."
 				}
 			}
 		},
@@ -402,6 +406,7 @@
 						"none",
 						"color",
 						"glow",
+						"sweep",
 						"karaoke",
 						"spotlight",
 						"reveal",
@@ -685,6 +690,46 @@
 						],
 						"default": null
 					}
+				}
+			}
+		},
+		"translation": {
+			"type": "object",
+			"description": "The meaning of the ayah under the Arabic, from source.translations (never retype it). Ayahs whose translation is over 220 characters are left out.",
+			"properties": {
+				"show": {
+					"type": "boolean",
+					"default": false
+				},
+				"sizePct": {
+					"type": "number",
+					"minimum": 1.4,
+					"maximum": 4,
+					"default": 2.3
+				},
+				"color": {
+					"type": "string",
+					"pattern": "^#[0-9a-fA-F]{6}$",
+					"default": "#ffffff"
+				},
+				"opacity": {
+					"type": "number",
+					"minimum": 0,
+					"maximum": 1,
+					"default": 0.9
+				},
+				"widthPct": {
+					"type": "number",
+					"minimum": 50,
+					"maximum": 92,
+					"default": 78
+				},
+				"gapPct": {
+					"type": "number",
+					"minimum": -6,
+					"maximum": 15,
+					"default": 1.2,
+					"description": "Distance under the Arabic, % of the height."
 				}
 			}
 		}

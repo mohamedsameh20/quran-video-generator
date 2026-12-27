@@ -22,11 +22,10 @@ letters (`marks: false` in `shared/reel.js`). The two colour fonts keep their ow
 
 | CSS family | File | Source | Licence | Changes |
 | --- | --- | --- | --- | --- |
-| QC Harmattan Bold | QCHarmattanBold.ttf | Harmattan Bold | OFL-harmattan.txt | renamed |
+| QC Harmattan Bold | QCHarmattanBold.ttf | Harmattan Bold | OFL-harmattan.txt | renamed, Quranic sukun drawn as the round sukun |
 | QC Mirza | QCMirza.ttf | Mirza Bold | OFL-mirza.txt | renamed, Quranic marks aliased |
 | QC Nastaliq | QCNastaliq.ttf | Noto Nastaliq Urdu [wght] | OFL-notonastaliqurdu.txt | static instance at wght 600, renamed, marks aliased |
-| QC Ruqaa Ink | QCRuqaaInk.ttf | Aref Ruqaa Ink Bold (colour font) | OFL-arefruqaaink.txt | renamed, marks aliased |
-| QC Reem Kufi Fun | QCReemKufiFun.ttf | Reem Kufi Fun [wght] (colour font) | OFL-reemkufifun.txt | static instance at wght 600, renamed, marks aliased |
+| QC Ruqaa Ink | QCRuqaaInk.ttf | Aref Ruqaa Ink Bold (colour font) | OFL-arefruqaaink.txt | renamed, marks aliased, light palette, SVG table dropped |
 | QC Kufam | QCKufam.ttf | Kufam [wght] | OFL-kufam.txt | static instance at wght 700, renamed, marks aliased |
 | QC Rakkas | QCRakkas.ttf | Rakkas | OFL-rakkas.txt | renamed, marks aliased |
 | QC Lalezar | QCLalezar.ttf | Lalezar | OFL-lalezar.txt | renamed, marks aliased |

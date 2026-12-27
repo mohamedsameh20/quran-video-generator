@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
-import { DEFAULT_RECITER, deepMerge, FONTS, HIGHLIGHT_STYLES, LOOKS, MOTIONS, GRADES, AUDIO_BEDS, PARTICLES, REVERBS } from '../shared/reel.js';
+import { DEFAULT_RECITER, FONTS, HIGHLIGHT_STYLES, LOOKS, MOTIONS, GRADES, AUDIO_BEDS, PARTICLES, REVERBS } from '../shared/reel.js';
 import { planClips } from '../server/lib.mjs';
 import { APP_DIR, CACHE_DIR, fetchRecitation, getAyahs, getWordTimings, RECITER_NAMES } from '../server/pipeline.mjs';
 import { validateExport } from '../server/validate.mjs';
@@ -96,7 +96,7 @@ function taskSteps(task) {
 		'4. add_backgrounds with 3–6 approved photos of one mood (library ids or refs), varied shots (wide, close, light, dark). report_progress "Added N photos".',
 		task.look
 			? `5. The person chose the look "${task.look}": keep it.`
-			: '5. Choose the look with update_reel {look: …} for the passage mood: phrase (calm, no highlight), pop (gold glow), cinematic-word (dramatic), spotlight, karaoke, amiri-gold (classic), bold-kufi (strong), ruqaa (soft), golden-hour (sun rays, dust), night-sky (stars), rainy-window (rain, mist), first-snow, fireflies, misty-morning, old-film, clean-modern, bold-pop, ruqaa-ink, kufi-fun. Match weather effects to the photos (rain over rain, snow over snow). Optionally patch the font (get_reel_schema lists fonts by kind), highlight colour, grain, vignette, effects.particles, a recorded audio.bed (waves, rain-light, birds…) or a subtle audio.reverb (mix 0.15–0.3). Dark photos suit light text; bright busy photos need effects.darken or vignette. No boxes behind words. report_progress with your choice.',
+			: '5. Choose the look with update_reel {look: …} for the passage mood: phrase (calm, no highlight), pop (gold glow), gold-sweep (the colour moves through each word), cinematic-word (dramatic), spotlight, karaoke, amiri-gold (classic), bold-kufi (strong), ruqaa (soft), golden-hour (sun rays, dust), night-sky (stars), rainy-window (rain, mist), first-snow, fireflies, misty-morning, old-film, clean-modern, bold-pop, ruqaa-ink. Match weather effects to the photos (rain over rain, snow over snow). Optionally patch the font (get_reel_schema lists fonts by kind), highlight colour, grain, vignette, effects.particles, a recorded audio.bed (waves, rain-light, birds…) or a subtle audio.reverb (mix 0.15–0.3). Dark photos suit light text; bright busy photos need effects.darken or vignette. For short ayahs you may show the meaning under the Arabic (translation.show true). No boxes behind words. report_progress with your choice.',
 		task.taste?.length ? `   The person's taste, learned from their own edits (follow it unless it clearly does not fit): ${task.taste.join('; ')}.` : '',
 		'6. render_stills and look at the frames: text readable over the photo, nothing cut off. Fix with update_reel if needed (effects.darken, vignette, a smaller sizePct).',
 		'7. finish_start with a short summary of what you chose. Do NOT export: the person reviews the reel first. Then call wait_for_start again.'
@@ -325,12 +325,10 @@ export const TOOLS = [
 	{
 		name: 'update_reel',
 		description:
-			'Changes a reel: `look` applies a look first, then `patch` is deep-merged (objects merge, arrays replace). Examples: {"text":{"font":"QC Amiri Quran","sizePct":6.2}}, {"highlight":{"style":"spotlight"}}, {"effects":{"grain":0.2,"vignette":0.5}}, {"frame":{"enabled":true}}, {"audio":{"bed":{"type":"waves","volume":0.05},"reverb":{"type":"mosque","mix":0.2}}}, {"effects":{"particles":{"type":"snow","amount":0.4},"rays":{"amount":0.4}}}. The editor shows the change on reload.',
+			'Changes a reel: `look` applies a look first, then `patch` is deep-merged (objects merge, arrays replace). Examples: {"text":{"font":"QC Amiri Quran","sizePct":6.2}}, {"highlight":{"style":"spotlight"}}, {"effects":{"grain":0.2,"vignette":0.5}}, {"frame":{"enabled":true}}, {"audio":{"bed":{"type":"waves","volume":0.05},"reverb":{"type":"mosque","mix":0.2}}}, {"effects":{"particles":{"type":"snow","amount":0.4},"rays":{"amount":0.4}}}, {"translation":{"show":true}}. An open editor shows the change at once and keeps the edits of the person.',
 		inputSchema: { type: 'object', properties: { id: ID, look: { type: 'string', enum: Object.keys(LOOKS) }, patch: { type: 'object' } }, required: ['id'] },
 		run: async (/** @type {any} */ a) => {
-			if (a.look) await call(`/api/projects/${a.id}/look`, { method: 'POST', json: { look: a.look } });
-			const { reel } = await call(`/api/projects/${a.id}`);
-			const saved = await call(`/api/projects/${a.id}`, { method: 'PUT', json: { reel: deepMerge(reel, a.patch ?? {}) } });
+			const saved = await call(`/api/projects/${a.id}`, { method: 'PATCH', json: { look: a.look, patch: a.patch } });
 			return { id: a.id, check: saved.check, reel: summarize(saved.reel) };
 		}
 	},

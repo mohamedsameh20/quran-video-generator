@@ -55,6 +55,12 @@ const BIND_FORWARD = new Set(
 	].map((word) => word.normalize('NFC'))
 );
 
+/**
+ * "illā" (except) stays on the same screen as what it follows and what it excepts: "there is no
+ * deity except | Him" or "there is no deity | except Him" would show a false statement.
+ */
+const EXCEPT = 'إلا'.normalize('NFC');
+
 /** Débuts de proposition devant lesquels une coupure se lit naturellement. */
 const CLAUSE_STARTERS = new Set(['ثم', 'قل', 'إن', 'إنما', 'إذا', 'بل', 'لكن', 'ولكن']);
 
@@ -112,6 +118,7 @@ export function splitAyahChunks(words, options = {}) {
 		// ٱ (hamzat al-waṣl) : le mot suivant se prononce lié au précédent.
 		if (next.startsWith('\u0671')) bonus -= 2;
 		if (BIND_FORWARD.has(current)) bonus -= 2;
+		if (current === EXCEPT || next === EXCEPT) bonus -= 8;
 		if (CLAUSE_STARTERS.has(next)) bonus += 0.8;
 		else if (/^[وف]/u.test(next) && next.length > 2) bonus += 0.6;
 		return bonus;

@@ -21,6 +21,8 @@
 		.map(([kind, label]) => ({ kind, label, fonts: FONTS.filter((f) => f.kind === kind) }))
 		.filter((g) => g.fonts.length);
 
+	const hasTranslation = $derived((reel.source?.translations ?? []).some((/** @type {any} */ x) => x.text));
+
 	const sample = $derived(
 		reel.screens[0]?.words
 			.slice(0, 3)
@@ -48,7 +50,7 @@
 						{#if font.color}<em class="note" title="A colour font: its own colours replace the text colour">colour font</em>{/if}
 						{#if !font.marks}<em title="Drops waqf signs and small silah letters">no waqf marks</em>{/if}
 					</span>
-					<span class="sample" dir="rtl" style:font-family={`"${font.family}"`}>{sample}</span>
+					<span class="sample" class:ondark={font.color} dir="rtl" style:font-family={`"${font.family}"`}>{sample}</span>
 				</button>
 			{/each}
 		{/each}
@@ -56,8 +58,10 @@
 </section>
 
 <section class="group">
-	<SectionHead title="Size and position" {reel} paths={['text.sizePct', 'text.yPct', 'text.widthPct', 'text.lineHeight', 'text.wordSpacingEm']} />
+	<SectionHead title="Size and position" {reel} paths={['text.sizePct', 'text.autoFit', 'text.yPct', 'text.widthPct', 'text.lineHeight', 'text.wordSpacingEm']} />
 	<Slider label="Size" bind:value={reel.text.sizePct} min={3} max={12} step={0.1} digits={1} unit="%" />
+	<Toggle label="Auto-fit" bind:checked={reel.text.autoFit} />
+	<p class="hint">Makes each phrase as large as the width allows, up to one and a half times Size, and shrinks a long one that would not fit.</p>
 	<Slider label="Vertical" bind:value={reel.text.yPct} min={15} max={85} step={0.5} digits={1} unit="%" />
 	<Slider label="Width" bind:value={reel.text.widthPct} min={50} max={98} step={1} unit="%" />
 	<Slider label="Line height" bind:value={reel.text.lineHeight} min={1.2} max={2.6} step={0.05} digits={2} />
@@ -95,6 +99,23 @@
 	<Slider label="Fade in" bind:value={reel.text.fadeMs} min={0} max={600} step={10} unit=" ms" />
 	<Slider label="Fade out" bind:value={reel.text.fadeOutMs} min={0} max={600} step={10} unit=" ms" />
 	<Toggle label="Ayah number" bind:checked={reel.text.ayahNumber} />
+</section>
+
+<section class="group">
+	<SectionHead title="Translation" {reel} paths={['translation']} />
+	{#if hasTranslation}
+		<Toggle label="Show" bind:checked={reel.translation.show} />
+		{#if reel.translation.show}
+			<Slider label="Size" bind:value={reel.translation.sizePct} min={1.4} max={4} step={0.1} digits={1} unit="%" />
+			<Slider label="Distance" bind:value={reel.translation.gapPct} min={-6} max={15} step={0.5} digits={1} unit="%" />
+			<Slider label="Width" bind:value={reel.translation.widthPct} min={50} max={92} step={1} unit="%" />
+			<Slider label="Opacity" bind:value={reel.translation.opacity} min={0.3} max={1} step={0.05} digits={2} />
+			<Color label="Colour" bind:value={reel.translation.color} />
+		{/if}
+		<p class="hint">{reel.source.translationName ?? 'Saheeh International'}, the whole ayah under its phrases. Very long ayahs are left out: they would be too small to read.</p>
+	{:else}
+		<p class="hint">This reel has no saved translation. Make it again from the mushaf to get one.</p>
+	{/if}
 </section>
 
 <section class="group">
@@ -144,6 +165,12 @@
 		text-align: right;
 		white-space: nowrap;
 		overflow: hidden;
+	}
+	/* Colour fonts are light, made for photos: show them on dark. */
+	.sample.ondark {
+		background: #1b1f24;
+		border-radius: var(--r-control);
+		padding-inline: 8px;
 	}
 	.name {
 		display: grid;

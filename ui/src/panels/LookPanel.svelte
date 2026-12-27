@@ -1,8 +1,10 @@
 <script>
-	import { LOOKS, applyLook } from '../../../shared/reel.js';
+	import { FONTS, LOOKS, applyLook } from '../../../shared/reel.js';
 
 	/** @type {{ reel: Record<string, any> }} */
 	let { reel = $bindable() } = $props();
+
+	const colourFonts = new Set(FONTS.filter((f) => f.color).map((f) => f.family));
 
 	/** @param {string} name */
 	function apply(name) {
@@ -17,7 +19,7 @@
 	<div class="looks">
 		{#each Object.entries(LOOKS) as [name, look] (name)}
 			<button class="choice look" class:selected={reel.look === name} aria-pressed={reel.look === name} onclick={() => apply(name)}>
-				<span class="sample" dir="rtl" style:font-family={`"${look.text?.font ?? 'QC Scheherazade'}"`}>
+				<span class="sample" class:ondark={colourFonts.has(look.text?.font)} dir="rtl" style:font-family={`"${look.text?.font ?? 'QC Scheherazade'}"`}>
 					{reel.screens[0]?.words[0]?.text ?? 'بِسۡمِ'}
 				</span>
 				<span class="name">{look.label}</span>
@@ -44,6 +46,12 @@
 		line-height: 1.8;
 		height: 47px;
 		overflow: hidden;
+	}
+	/* Colour fonts are light, made for photos: show them on dark. */
+	.sample.ondark {
+		background: #1b1f24;
+		border-radius: var(--r-control);
+		padding-inline: 8px;
 	}
 	.name {
 		font-size: 12px;

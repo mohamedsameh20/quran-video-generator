@@ -4,7 +4,7 @@
 async function call(path, init) {
 	const response = await fetch(path, init);
 	const body = await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+	if (!response.ok) throw Object.assign(new Error(body.error ?? `HTTP ${response.status}`), { status: response.status, body });
 	return body;
 }
 
@@ -19,8 +19,13 @@ export const api = {
 	projects: () => call('/api/projects'),
 	/** @param {string} id */
 	project: (id) => call(`/api/projects/${id}`),
-	/** @param {string} id @param {unknown} reel */
-	save: (id, reel) => call(`/api/projects/${id}`, jsonInit('PUT', { reel })),
+	/** @param {string} id */
+	revision: (id) => call(`/api/projects/${id}?rev=1`),
+	/**
+	 * Fails with status 409 and body { reel, rev } when the reel changed since `baseRev`.
+	 * @param {string} id @param {unknown} reel @param {string} baseRev
+	 */
+	save: (id, reel, baseRev) => call(`/api/projects/${id}`, jsonInit('PUT', { reel, base_rev: baseRev })),
 	/** @param {Record<string, unknown>} args */
 	create: (args) => call('/api/projects', jsonInit('POST', args)),
 	/** @param {string} id @param {File} file */

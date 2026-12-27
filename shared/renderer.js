@@ -3,16 +3,20 @@
 // Everything on screen is a pure function of (reel, t): no CSS transitions, no timers.
 
 import {
+	AUTO_FIT,
 	AYAH_NUMBER_FONT,
 	FONTS,
 	LABEL_FONT,
 	arabicDigits,
 	backgroundsAt,
 	currentWordIndex,
+	evenScales,
+	fitScale,
 	motionTransform,
 	normalizeReel,
 	screenAt,
 	seededRandom,
+	translationGroups,
 	wordState
 } from './reel.js';
 
@@ -51,11 +55,15 @@ export function createRenderer(container, options) {
 	const barBottom = el('div', 'qr-bar qr-bar-bottom');
 	const textLayer = el('div', 'qr-text');
 	const screenEl = el('div', 'qr-screen');
+	const translationEl = el('div', 'qr-translation');
+	const measureLayer = el('div', 'qr-measure');
+	const measureEl = el('div', 'qr-screen');
 	const labelsLayer = el('div', 'qr-labels');
 	const overlaysLayer = el('div', 'qr-overlays');
 	picture.append(bgLayer, tint, darken, bloom, leak, rays, fog, particles, vignette, grain, flicker, barTop, barBottom);
 	textLayer.append(screenEl);
-	stage.append(picture, textLayer, labelsLayer, overlaysLayer);
+	measureLayer.append(measureEl);
+	stage.append(picture, textLayer, translationEl, labelsLayer, overlaysLayer, measureLayer);
 	container.append(stage);
 	injectBaseStyles(doc);
 
@@ -68,6 +76,12 @@ export function createRenderer(container, options) {
 	/** @type {HTMLSpanElement[]} */
 	let wordEls = [];
 	let shownKey = '';
+	/** Font size of each screen, as a scale of text.sizePct (text.autoFit). @type {number[]} */
+	let scales = [];
+	/** Translation of each run of screens of one ayah, with its place. @type {Array<ReturnType<typeof translationGroups>[number] & { top: number; fontPx: number }>} */
+	let meanings = [];
+	let layoutKey = '';
+	let shownMeaning = -1;
 	let grainReady = false;
 	/** @type {HTMLCanvasElement[]} */
 	let grainTileCanvases = [];
@@ -92,6 +106,84 @@ export function createRenderer(container, options) {
 		const sample = reel.screens[0]?.words.map((/** @type {any} */ w) => w.text).join(' ') || 'بِسۡمِ';
 		await Promise.all(fonts.map((f) => doc.fonts.load(`64px "${f}"`, sample)));
 		await doc.fonts.ready;
+		layoutText();
+	}
+
+	/**
+	 * Works out the text size of every screen (text.autoFit) and the place of the translation.
+	 * Lays the words out in a hidden copy of the text block, so the export and the preview agree.
+	 */
+	function layoutText() {
+		const { text, translation, format } = reel;
+		const single = reel.highlight.style === 'single';
+		const { shadow: _shadow, color: _color, ...place } = text;
+		const { color: _c, opacity: _o, ...meaning } = translation;
+		const key = JSON.stringify([
+			format, place, single, meaning,
+			translation.show ? reel.source?.translations : 0,
+			reel.screens.map((/** @type {any} */ s) => [s.ayah, s.endsAyah, ...s.words.map((/** @type {any} */ w) => w.text)])
+		]);
+		if (key === layoutKey) return;
+		layoutKey = key;
+		shownMeaning = -1;
+		const fontPx = (format.height * text.sizePct) / 100;
+		measureEl.style.cssText = screenEl.style.cssText;
+		measureEl.style.opacity = '1';
+
+		/** @param {number} scale @param {HTMLElement[]} words */
+		const measure = (scale, words) => {
+			measureEl.style.fontSize = `${fontPx * scale}px`;
+			/** @type {Map<number, [number, number]>} line (offsetTop) → left and right edges */
+			const lines = new Map();
+			for (const word of words) {
+				const line = lines.get(word.offsetTop) ?? [Infinity, -Infinity];
+				lines.set(word.offsetTop, [Math.min(line[0], word.offsetLeft), Math.max(line[1], word.offsetLeft + word.offsetWidth)]);
+			}
+			return { lines: lines.size, width: Math.max(0, ...[...lines.values()].map(([l, r]) => r - l)), height: measureEl.offsetHeight };
+		};
+		const box = { width: (format.width * text.widthPct) / 100, height: (format.height * AUTO_FIT.maxHeightPct) / 100 };
+		/** @type {number[]} */
+		const heights = [];
+		if (text.autoFit) {
+			const fits = reel.screens.map((/** @type {any} */ screen) => {
+				// One word at a time: every word gets the same size, the one the longest word needs.
+				const parts = single ? screen.words.map((/** @type {any} */ w) => [w]) : [screen.words];
+				return Math.min(
+					...parts.map((/** @type {any[]} */ words) => {
+						const spans = fillWords(measureEl, words, screen);
+						return fitScale((k) => measure(k, spans), box);
+					})
+				);
+			});
+			scales = single ? fits.map(() => Math.min(...fits)) : evenScales(fits);
+		} else scales = reel.screens.map(() => 1);
+
+		meanings = [];
+		if (!translation.show) return measureEl.replaceChildren();
+		reel.screens.forEach((/** @type {any} */ screen, /** @type {number} */ i) => {
+			const spans = fillWords(measureEl, single ? screen.words.slice(0, 1) : screen.words, screen);
+			heights.push(measure(scales[i], spans).height);
+		});
+		measureEl.replaceChildren();
+		Object.assign(translationEl.style, { left: `${(100 - translation.widthPct) / 2}%`, right: `${(100 - translation.widthPct) / 2}%` });
+		// Above the reciter label when there is one, else above the last fifth of the frame.
+		const label = reel.labels.reciter;
+		const floor = (format.height * (label?.show && label.text ? Math.min(label.yPct - 2.5, 88) : 86)) / 100;
+		translationEl.style.display = 'block'; // measured now; drawMeaning shows or hides it
+		meanings = translationGroups(reel).map((group) => {
+			// Under the tallest screen of the ayah, so the line does not move while screens change.
+			const tallest = Math.max(...heights.slice(group.first, group.last + 1));
+			const top = (format.height * (text.yPct + translation.gapPct)) / 100 + tallest / 2;
+			translationEl.textContent = group.text;
+			let size = (format.height * translation.sizePct) / 100;
+			const smallest = Math.min(size, format.height * 0.017);
+			for (; size > smallest; size *= 0.95) {
+				translationEl.style.fontSize = `${size}px`;
+				if (top + translationEl.offsetHeight <= floor && translationEl.offsetHeight <= size * 1.32 * 5.5) break;
+			}
+			return { ...group, top, fontPx: Math.max(size, smallest) };
+		});
+		translationEl.textContent = '';
 	}
 
 	/**
@@ -411,16 +503,18 @@ export function createRenderer(container, options) {
 	}
 
 	/**
-	 * Builds the DOM of the words shown (one screen, or one word in the single style).
+	 * Fills an element with the words shown (one screen, or one word in the single style).
+	 * @param {HTMLElement} target The text block, or its hidden copy for measuring.
 	 * @param {Array<Record<string, any>>} words Words to show.
 	 * @param {Record<string, any> | null} screen Their screen.
+	 * @returns {HTMLSpanElement[]} One element per word.
 	 */
-	function buildWords(words, screen) {
-		screenEl.replaceChildren();
-		wordEls = words.map((word) => {
+	function fillWords(target, words, screen) {
+		target.replaceChildren();
+		const spans = words.map((word) => {
 			const span = /** @type {HTMLSpanElement} */ (el('span', 'qr-word'));
 			span.textContent = word.text;
-			screenEl.append(span, doc.createTextNode(' '));
+			target.append(span, doc.createTextNode(' '));
 			return span;
 		});
 		const lastWord = words[words.length - 1];
@@ -428,8 +522,47 @@ export function createRenderer(container, options) {
 			const num = el('span', 'qr-ayah-number');
 			num.textContent = arabicDigits(screen.ayah);
 			num.style.fontFamily = `"${AYAH_NUMBER_FONT}"`;
-			screenEl.append(num);
+			target.append(num);
 		}
+		return spans;
+	}
+
+	/**
+	 * Opacity of something shown from `start` to `end`: fades in, and out when more follows.
+	 * @param {number} t Time in ms.
+	 * @param {number} start Start in ms (at 0 it is already on screen: reels start on the first word).
+	 * @param {number} end End in ms.
+	 * @param {number} fadeOutMs Fade-out length, 0 for a hard cut.
+	 */
+	function edgeFade(t, start, end, fadeOutMs) {
+		let opacity = start <= 0 ? 1 : Math.min(1, (t - start) / Math.max(1, reel.text.fadeMs));
+		if (fadeOutMs > 0) opacity = Math.min(opacity, (end - t) / fadeOutMs);
+		return Math.max(0, opacity);
+	}
+
+	/** Fade-out before screen `index + 1`: longer when the text leaves an empty gap. @param {number} index */
+	function fadeOutAfter(index) {
+		const next = reel.screens[index + 1];
+		if (!next) return 0;
+		const { fadeMs, fadeOutMs } = reel.text;
+		return next.startMs > reel.screens[index].endMs + 50 ? Math.max(1, fadeMs, fadeOutMs) : fadeOutMs;
+	}
+
+	/** Draws the translation of the ayah on screen. @param {number} t @param {number} screenIndex */
+	function drawMeaning(t, screenIndex) {
+		const index = screenIndex < 0 ? -1 : meanings.findIndex((m) => screenIndex >= m.first && screenIndex <= m.last);
+		const meaning = meanings[index];
+		translationEl.style.display = meaning?.text ? 'block' : 'none';
+		if (!meaning?.text) return;
+		if (index !== shownMeaning) {
+			shownMeaning = index;
+			translationEl.textContent = meaning.text;
+			Object.assign(translationEl.style, { top: `${meaning.top}px`, fontSize: `${meaning.fontPx}px` });
+		}
+		const { color, opacity } = reel.translation;
+		translationEl.style.color = color;
+		translationEl.style.textShadow = shadowCss(reel.text.shadow, reel.format.height);
+		translationEl.style.opacity = String(opacity * edgeFade(t, meaning.startMs, meaning.endMs, fadeOutAfter(meaning.last)));
 	}
 
 	/**
@@ -471,24 +604,17 @@ export function createRenderer(container, options) {
 			key = `${screenIndex}:${current}`;
 		}
 		if (key !== shownKey) {
-			buildWords(words, screen);
+			wordEls = fillWords(screenEl, words, screen);
+			screenEl.style.fontSize = `${((reel.format.height * reel.text.sizePct) / 100) * (scales[screenIndex] ?? 1)}px`;
 			shownKey = key;
 		}
+		drawMeaning(t, screenIndex);
 		if (!screen) {
 			screenEl.style.opacity = '0';
 		} else {
-			const fade = Math.max(1, reel.text.fadeMs);
-			// The first screen is on screen at 0 s (no fade): reels start on the first word.
-			let opacity = shownStart <= 0 ? 1 : Math.min(1, (t - shownStart) / fade);
-			if (screenIndex < reel.screens.length - 1) {
-				const next = reel.screens[screenIndex + 1];
-				const gapAfter = next.startMs > screen.endMs + 50;
-				const out = gapAfter ? Math.max(fade, reel.text.fadeOutMs) : reel.text.fadeOutMs;
-				// In "single" mode only the last word of a screen fades out with it.
-				const lastShown = hl.style !== 'single' || key.endsWith(`:${screen.words.length - 1}`);
-				if (out > 0 && lastShown) opacity = Math.min(opacity, (screen.endMs - t) / out);
-			}
-			screenEl.style.opacity = String(Math.max(0, opacity));
+			// In "single" mode only the last word of a screen fades out with it.
+			const lastShown = hl.style !== 'single' || key.endsWith(`:${screen.words.length - 1}`);
+			screenEl.style.opacity = String(edgeFade(t, shownStart, screen.endMs, lastShown ? fadeOutAfter(screenIndex) : 0));
 			styleWords(words, t);
 		}
 
@@ -538,7 +664,7 @@ export function createRenderer(container, options) {
  * @param {{ startMs: number; endMs: number }} word Word timing.
  * @param {number} t Time in ms.
  * @param {boolean} isCurrent Whether it is the current word of its screen.
- * @returns {{ color: string; opacity: string; transform: string; textShadow: string }} Inline styles.
+ * @returns {Record<string, string>} Inline styles: every key is always set, so styles can switch on the same element.
  */
 export function wordCss(reel, word, t, isCurrent) {
 	const { text, highlight: hl } = reel;
@@ -549,6 +675,8 @@ export function wordCss(reel, word, t, isCurrent) {
 	let opacity = 1;
 	let scale = 1;
 	let glow = 0;
+	/** Sweep: how far the colour has moved through the word, null when it is one colour. @type {number | null} */
+	let sweep = null;
 	switch (hl.style) {
 		case 'color':
 			mix = s.active;
@@ -557,6 +685,11 @@ export function wordCss(reel, word, t, isCurrent) {
 			mix = s.active;
 			glow = s.active;
 			scale = 1 + (hl.scale - 1) * s.active;
+			break;
+		case 'sweep':
+			mix = s.recited ? 1 : 0;
+			glow = s.active;
+			if (s.started && !s.recited) sweep = (t - word.startMs) / Math.max(1, word.endMs - word.startMs);
 			break;
 		case 'karaoke':
 			mix = s.recited ? 1 : s.active;
@@ -582,22 +715,39 @@ export function wordCss(reel, word, t, isCurrent) {
 		default:
 			break;
 	}
-	const glowCss =
-		glow > 0 && hl.glow > 0 ? `, 0 0 ${(hl.glow * glow).toFixed(1)}px ${rgbaCss(accent, 0.85 * glow)}` : '';
-	return {
+	/** @param {number} [blur] Factor for the blur radius. */
+	const glowShadow = (blur = 1) => (glow > 0 && hl.glow > 0 ? `0 0 ${(hl.glow * glow * blur).toFixed(1)}px ${rgbaCss(accent, 0.85 * glow)}` : '');
+	const css = {
 		color: rgbCss(lerpRgb(base, accent, mix)),
 		opacity: String(opacity),
-		transform: scale !== 1 ? `scale(${scale.toFixed(4)})` : '',
-		textShadow: shadowCss(text.shadow, reel.format.height) + glowCss
+		transform: scale !== 1 ? `scale(${scale.toFixed(4)})` : 'none',
+		textShadow: [shadowCss(text.shadow, reel.format.height), glowShadow()].filter(Boolean).join(', '),
+		backgroundImage: 'none',
+		filter: 'none',
+		// Sweep paints inside the word's box only: room for the marks, without moving anything.
+		padding: hl.style === 'sweep' ? '0.6em 0.14em' : '0',
+		margin: hl.style === 'sweep' ? '-0.6em -0.14em' : '0'
 	};
+	if (sweep !== null) {
+		// The word is a window on a two-colour gradient with a soft edge. Its shadow has to be a
+		// filter: a text shadow would be painted over the gradient. The blur of a filter shadow is
+		// twice as wide for the same number, hence the 0.5: nothing jumps when the word ends.
+		const edge = 7;
+		const at = sweep * (100 + 2 * edge) - edge;
+		css.color = 'transparent';
+		css.textShadow = 'none';
+		css.backgroundImage = `linear-gradient(to left, ${rgbCss(accent)} ${(at - edge).toFixed(2)}%, ${rgbCss(base)} ${(at + edge).toFixed(2)}%)`;
+		css.filter = [shadowCss(text.shadow, reel.format.height, 0.5), glowShadow(0.5)].filter(Boolean).map((v) => `drop-shadow(${v})`).join(' ');
+	}
+	return css;
 }
 
-/** @param {{ color: string; blur: number; opacity: number }} shadow @param {number} height */
-function shadowCss(shadow, height) {
+/** @param {{ color: string; blur: number; opacity: number }} shadow @param {number} height @param {number} [blur] Factor for the blur radius. */
+function shadowCss(shadow, height, blur = 1) {
 	if (!shadow || shadow.opacity <= 0) return '0 0 0 transparent';
 	const scale = height / 1920;
 	const rgb = hexToRgb(shadow.color);
-	return `0 ${(shadow.blur * 0.2 * scale).toFixed(1)}px ${(shadow.blur * scale).toFixed(1)}px ${rgbaCss(rgb, shadow.opacity)}`;
+	return `0 ${(shadow.blur * 0.2 * scale).toFixed(1)}px ${(shadow.blur * scale * blur).toFixed(1)}px ${rgbaCss(rgb, shadow.opacity)}`;
 }
 
 /** @param {string} hex @returns {[number, number, number]} */
@@ -663,7 +813,9 @@ function injectBaseStyles(doc) {
 .qr-bar-bottom{bottom:0;}
 .qr-text{position:absolute;left:0;right:0;transform:translateY(-50%);display:flex;justify-content:center;pointer-events:none;}
 .qr-screen{direction:rtl;text-align:center;text-wrap:balance;font-feature-settings:normal;}
-.qr-word{display:inline-block;transform-origin:50% 55%;white-space:nowrap;}
+.qr-word{display:inline-block;transform-origin:50% 55%;white-space:nowrap;-webkit-background-clip:text;background-clip:text;}
+.qr-translation{position:absolute;display:none;text-align:center;font-family:"Cormorant Garamond",serif;font-weight:600;line-height:1.32;text-wrap:balance;pointer-events:none;}
+.qr-measure{position:absolute;left:0;right:0;top:0;display:flex;justify-content:center;visibility:hidden;pointer-events:none;}
 .qr-ayah-number{display:inline-block;margin-inline-start:0.15em;}
 .qr-labels{position:absolute;inset:0;pointer-events:none;}
 .qr-label{position:absolute;left:0;right:0;transform:translateY(-50%);text-align:center;font-family:"Cormorant Garamond",serif;font-weight:600;text-shadow:0 1px 8px rgba(0,0,0,.6);}

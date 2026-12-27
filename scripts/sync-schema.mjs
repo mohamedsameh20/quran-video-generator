@@ -1,13 +1,19 @@
 // Copies the lists that live in shared/reel.js (fonts, beds, reverbs, particles) into
 // shared/reel.schema.json and adds the newer audio and effects fields. Run after changing them.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { AUDIO_BEDS, FONTS, PARTICLES, REVERBS, defaultReel } from '../shared/reel.js';
+import { AUDIO_BEDS, FONTS, HIGHLIGHT_STYLES, PARTICLES, REVERBS, defaultReel } from '../shared/reel.js';
 
 const file = new URL('../shared/reel.schema.json', import.meta.url);
 const schema = JSON.parse(readFileSync(file, 'utf8'));
 const d = defaultReel();
 const P = schema.properties;
 P.text.properties.font.enum = FONTS.map((f) => f.family);
+P.highlight.properties.style.enum = HIGHLIGHT_STYLES;
+P.text.properties.autoFit = {
+	type: 'boolean',
+	default: d.text.autoFit,
+	description: 'Each phrase as large as fits the width (up to 1.5× sizePct); long ones shrink to fit. Looks turn it on.'
+};
 const bed = P.audio.properties.bed;
 bed.description = 'Under the voice: generated noise (rain, pink, brown, white) or a recorded CC0 nature loop (rain-light, waves, birds…). Keep it barely audible (0.03–0.08). No music.';
 bed.properties.type.enum = AUDIO_BEDS;
@@ -21,6 +27,18 @@ P.audio.properties.reverb = {
 };
 const num = (min, max, def, description) => ({ type: 'number', minimum: min, maximum: max, default: def, ...(description ? { description } : {}) });
 const color = (def) => ({ type: 'string', pattern: '^#[0-9a-fA-F]{6}$', default: def });
+P.translation = {
+	type: 'object',
+	description: 'The meaning of the ayah under the Arabic, from source.translations (never retype it). Ayahs whose translation is over 220 characters are left out.',
+	properties: {
+		show: { type: 'boolean', default: false },
+		sizePct: num(1.4, 4, d.translation.sizePct),
+		color: color(d.translation.color),
+		opacity: num(0, 1, d.translation.opacity),
+		widthPct: num(50, 92, d.translation.widthPct),
+		gapPct: num(-6, 15, d.translation.gapPct, 'Distance under the Arabic, % of the height.')
+	}
+};
 const fx = d.effects;
 Object.assign(P.effects.properties, {
 	particles: {

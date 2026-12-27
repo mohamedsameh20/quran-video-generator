@@ -103,7 +103,7 @@ The first cut: downloads the real recitation (EveryAyah, silence-trimmed, -14 LU
 | `from` | integer | yes | First ayah; min 1 |
 | `to` | integer | yes | Last ayah (inclusive); min 1 |
 | `reciter` | string |  | EveryAyah folder, default Husary_128kbps (Al-Hussary). Known: Husary_64kbps, Husary_128kbps, Alafasy_128kbps, Abdurrahmaan_As-Sudais_192kbps, Abu_Bakr_Ash-Shaatree_128kbps, Abdul_Basit_Murattal_64kbps, Abdul_Basit_Mujawwad_128kbps, Minshawy_Murattal_128kbps, Minshawy_Mujawwad_192kbps, Saood_ash-Shuraym_128kbps, Hani_Rifai_192kbps |
-| `look` | `pop`, `cinematic-word`, `phrase`, `karaoke`, `spotlight`, `reveal`, `bold-kufi`, `amiri-gold`, `ruqaa`, `cinema-inset`, `golden-hour`, `night-sky`, `rainy-window`, `first-snow`, `fireflies`, `bold-pop`, `ruqaa-ink`, `kufi-fun`, `old-film`, `clean-modern`, `misty-morning` |  | Default pop |
+| `look` | `pop`, `gold-sweep`, `cinematic-word`, `phrase`, `karaoke`, `spotlight`, `reveal`, `bold-kufi`, `amiri-gold`, `ruqaa`, `cinema-inset`, `golden-hour`, `night-sky`, `rainy-window`, `first-snow`, `fireflies`, `bold-pop`, `ruqaa-ink`, `old-film`, `clean-modern`, `misty-morning` |  | Default pop |
 | `backgrounds` | array of string |  | Still images (absolute paths or URLs), nature/objects only, no people. 3–6 for a 20 s reel. |
 | `title` | string |  |  |
 | `id` | string |  | Optional project id (lowercase, digits, dashes) |
@@ -170,12 +170,12 @@ Reads a reel. By default screens are summarised as text; full=true returns every
 
 ## update_reel
 
-Changes a reel: `look` applies a look first, then `patch` is deep-merged (objects merge, arrays replace). Examples: {"text":{"font":"QC Amiri Quran","sizePct":6.2}}, {"highlight":{"style":"spotlight"}}, {"effects":{"grain":0.2,"vignette":0.5}}, {"frame":{"enabled":true}}, {"audio":{"bed":{"type":"waves","volume":0.05},"reverb":{"type":"mosque","mix":0.2}}}, {"effects":{"particles":{"type":"snow","amount":0.4},"rays":{"amount":0.4}}}. The editor shows the change on reload.
+Changes a reel: `look` applies a look first, then `patch` is deep-merged (objects merge, arrays replace). Examples: {"text":{"font":"QC Amiri Quran","sizePct":6.2}}, {"highlight":{"style":"spotlight"}}, {"effects":{"grain":0.2,"vignette":0.5}}, {"frame":{"enabled":true}}, {"audio":{"bed":{"type":"waves","volume":0.05},"reverb":{"type":"mosque","mix":0.2}}}, {"effects":{"particles":{"type":"snow","amount":0.4},"rays":{"amount":0.4}}}, {"translation":{"show":true}}. An open editor shows the change at once and keeps the edits of the person.
 
 | Argument | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `id` | string | yes | Project id (from create_reel or list_reels) |
-| `look` | `pop`, `cinematic-word`, `phrase`, `karaoke`, `spotlight`, `reveal`, `bold-kufi`, `amiri-gold`, `ruqaa`, `cinema-inset`, `golden-hour`, `night-sky`, `rainy-window`, `first-snow`, `fireflies`, `bold-pop`, `ruqaa-ink`, `kufi-fun`, `old-film`, `clean-modern`, `misty-morning` |  |  |
+| `look` | `pop`, `gold-sweep`, `cinematic-word`, `phrase`, `karaoke`, `spotlight`, `reveal`, `bold-kufi`, `amiri-gold`, `ruqaa`, `cinema-inset`, `golden-hour`, `night-sky`, `rainy-window`, `first-snow`, `fireflies`, `bold-pop`, `ruqaa-ink`, `old-film`, `clean-modern`, `misty-morning` |  |  |
 | `patch` | object |  |  |
 
 ## render_stills

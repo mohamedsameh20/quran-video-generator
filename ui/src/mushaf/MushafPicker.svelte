@@ -31,7 +31,8 @@
 
 	// ───── options ─────
 	let reciter = $state(DEFAULT_RECITER);
-	let look = $state(localStorage.getItem('qr.look') ?? 'auto');
+	const lastLook = localStorage.getItem('qr.look') ?? 'auto';
+	let look = $state(lastLook in LOOKS ? lastLook : 'auto');
 	/** @type {Record<string, string>} */
 	let reciters = $state({});
 	let agentOn = $state(false);

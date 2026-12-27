@@ -13,6 +13,7 @@
 		none: 'None',
 		color: 'Colour',
 		glow: 'Glow',
+		sweep: 'Sweep',
 		karaoke: 'Karaoke',
 		spotlight: 'Spotlight',
 		reveal: 'Reveal',
@@ -62,7 +63,9 @@
 
 	/** @param {Record<string, string>} css */
 	const styleString = (css) =>
-		`color:${css.color};opacity:${css.opacity};transform:${css.transform || 'none'};text-shadow:${css.textShadow}`;
+		Object.entries(css)
+			.map(([key, value]) => `${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${value}`)
+			.join(';');
 </script>
 
 <section class="group">
@@ -97,7 +100,7 @@
 	{#if ['glow', 'spotlight'].includes(reel.highlight.style)}
 		<Slider label="Grow" bind:value={reel.highlight.scale} min={1} max={1.4} step={0.01} digits={2} unit="×" />
 	{/if}
-	{#if ['glow', 'spotlight', 'reveal', 'single'].includes(reel.highlight.style)}
+	{#if ['glow', 'sweep', 'spotlight', 'reveal', 'single'].includes(reel.highlight.style)}
 		<Slider label="Glow" bind:value={reel.highlight.glow} min={0} max={40} step={1} unit="px" />
 	{/if}
 	{#if ['karaoke', 'spotlight'].includes(reel.highlight.style)}
@@ -135,6 +138,8 @@
 	}
 	.w {
 		display: inline-block;
+		-webkit-background-clip: text;
+		background-clip: text;
 	}
 	.name {
 		font-size: 12px;

@@ -6,14 +6,14 @@ import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
-import { AUDIO_BEDS, checkReel, DEFAULT_RECITER, FONTS, GRADES, HIGHLIGHT_STYLES, LOOKS, MOTIONS, applyLook } from '../shared/reel.js';
+import { AUDIO_BEDS, checkReel, DEFAULT_RECITER, FONTS, GRADES, HIGHLIGHT_STYLES, LOOKS, MOTIONS } from '../shared/reel.js';
 import { agentStatus, cancelTaskOf, failTask, finishTask, nextTask, reportProgress } from './agent.mjs';
 import { planClips } from './lib.mjs';
 import { contactSheet, getPhoto, LIBRARY_DIR, libraryFor, libraryStats, markUsed, photoPath, photoSummary, resolvePhotos, reviewPhotos, searchPhotos, suggestMoods } from './library.mjs';
 import { estimateDurations, fetchMushafFont, mushafFontPath, mushafIndex, mushafPage, passage } from './mushaf.mjs';
 import { APP_DIR, RECITER_NAMES } from './pipeline.mjs';
 import { closeBrowser, renderReel, renderStills } from './render.mjs';
-import { addBackgrounds, createReel, importMedia, listProjects, loadReel, projectDir, saveReel } from './reels.mjs';
+import { addBackgrounds, createReel, importMedia, listProjects, loadReelRevision, patchReel, projectDir, reelRevision, updateReel } from './reels.mjs';
 import { startReel } from './start.mjs';
 
 const PORT = Number(process.env.QR_PORT ?? 5177);
@@ -248,16 +248,24 @@ async function api(req, res) {
 		const id = parts[1];
 		projectDir(id); // validates the id
 		if (parts.length === 2 && method === 'GET') {
-			const reel = await loadReel(id);
-			return json(res, 200, { id, reel, check: checkReel(reel) });
+			// ?rev=1: only the revision (the editor asks often, to pick up the agent's changes).
+			if (url.searchParams.get('rev') === '1') return json(res, 200, { id, rev: await reelRevision(id) });
+			const { reel, rev } = await loadReelRevision(id);
+			return json(res, 200, { id, reel, rev, check: checkReel(reel) });
 		}
 		if (parts.length === 2 && method === 'PUT') {
 			const body = await readJsonBody(req);
-			return json(res, 200, { id, ...(await saveReel(id, body.reel ?? body)) });
+			// base_rev: the revision this version was edited from. If the reel changed since, the
+			// answer is 409 with the current reel, and the client merges (shared/reel.js mergeReel).
+			return json(res, 200, { id, ...(await updateReel(id, () => body.reel ?? body, { baseRev: body.base_rev })) });
+		}
+		if (parts.length === 2 && method === 'PATCH') {
+			const { look, patch } = await readJsonBody(req);
+			return json(res, 200, { id, ...(await patchReel(id, { look, patch })) });
 		}
 		if (parts[2] === 'look' && method === 'POST') {
 			const { look } = await readJsonBody(req);
-			return json(res, 200, { id, ...(await saveReel(id, applyLook(await loadReel(id), look))) });
+			return json(res, 200, { id, ...(await patchReel(id, { look })) });
 		}
 		if (parts[2] === 'media' && method === 'POST') {
 			const name = String(url.searchParams.get('name') ?? 'upload.png');
@@ -393,7 +401,7 @@ const server = createServer(async (req, res) => {
 		return json(res, 404, { error: 'Not found' });
 	} catch (error) {
 		const status = /** @type {any} */ (error).status ?? (/No project|Invalid project/.test(String(error)) ? 404 : 500);
-		if (!res.headersSent) json(res, status, { error: String(/** @type {Error} */ (error).message ?? error) });
+		if (!res.headersSent) json(res, status, { error: String(/** @type {Error} */ (error).message ?? error), .../** @type {any} */ (error).body });
 		else res.end();
 	}
 });

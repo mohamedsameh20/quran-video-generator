@@ -19,9 +19,9 @@ Workflow when the person asks you for a reel directly:
    library ids.
 3. create_reel with surah/from/to, look and backgrounds. The reciter is Al-Hussary
    (Husary_128kbps, the default) unless the person asks for another. Pick the look for the passage:
-   pop (default, gold glow), cinematic-word (one word at a time), phrase (no highlight, short
-   phrases), spotlight, karaoke, reveal, amiri-gold, bold-kufi, ruqaa, cinema-inset (rounded frame,
-   grain). check must be ok.
+   pop (default, gold glow), gold-sweep (the colour moves through the word), cinematic-word (one
+   word at a time), phrase (no highlight, short phrases), spotlight, karaoke, reveal, amiri-gold,
+   bold-kufi, ruqaa, cinema-inset (rounded frame, grain). check must be ok.
 4. render_stills and look at the frames: Arabic large and readable (5–7% of the height), the current
    word clearly marked, nothing clipped, background calm enough behind the text. Fix with
    update_reel (patch; see get_reel_schema), then look again. Change one or two things at a time.
@@ -35,4 +35,7 @@ Hard rules:
   recorded CC0 nature loop such as waves, rain-light, birds) must stay barely audible (0.03–0.08).
   A reverb (audio.reverb) stays subtle: mix 0.15–0.3.
 - Weather effects (effects.particles) match the photos: rain over rain, snow over snow, stars at night.
+- text.autoFit (on in every look) already makes each phrase as large as fits: change text.sizePct only
+  to make the whole reel smaller or larger. translation.show puts the meaning under the Arabic; use it
+  on short ayahs, and never write or edit the translation yourself.
 - No boxes behind Arabic words; readability first. Don't overbuild: a clean reel beats many effects.

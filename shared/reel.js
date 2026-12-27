@@ -31,7 +31,6 @@ export const FONTS = [
 	{ family: 'QC Mirza', file: 'QCMirza.ttf', kind: 'naskh', marks: false },
 	{ family: 'QC Nastaliq', file: 'QCNastaliq.ttf', kind: 'nastaliq', marks: false },
 	{ family: 'QC Ruqaa Ink', file: 'QCRuqaaInk.ttf', kind: 'ruqaa', marks: false, color: true },
-	{ family: 'QC Reem Kufi Fun', file: 'QCReemKufiFun.ttf', kind: 'kufi', marks: false, color: true },
 	{ family: 'QC Kufam', file: 'QCKufam.ttf', kind: 'kufi', marks: false },
 	{ family: 'QC Rakkas', file: 'QCRakkas.ttf', kind: 'display', marks: false },
 	{ family: 'QC Lalezar', file: 'QCLalezar.ttf', kind: 'display', marks: false },
@@ -48,6 +47,12 @@ export const FONTS = [
 	{ family: 'QC Grotesk', file: 'QCGrotesk.ttf', kind: 'modern', marks: true },
 	{ family: 'QC Mada', file: 'QCMada.ttf', kind: 'modern', marks: true }
 ];
+
+/** Fonts that were removed, and what reels made with them use now. @type {Record<string, string>} */
+export const RETIRED_FONTS = {
+	// Drew the letter dots as hearts.
+	'QC Reem Kufi Fun': 'QC Reem Kufi'
+};
 
 /** Font groups in the order the Text panel lists them. */
 export const FONT_KINDS = {
@@ -71,12 +76,13 @@ export const AYAH_NUMBER_FONT = 'QPC Hafs';
  * - none: plain text, no highlight (phrase look)
  * - color: the current word changes colour
  * - glow: colour + soft glow + slight growth (reels default)
+ * - sweep: the colour moves through the word, right to left, while it is recited, and stays
  * - karaoke: recited words keep the colour, upcoming words are dimmed
  * - spotlight: other words dimmed, current word full brightness
  * - reveal: words appear as they are recited
  * - single: only the current word is on screen (cinematic one-word look)
  */
-export const HIGHLIGHT_STYLES = ['none', 'color', 'glow', 'karaoke', 'spotlight', 'reveal', 'single'];
+export const HIGHLIGHT_STYLES = ['none', 'color', 'glow', 'sweep', 'karaoke', 'spotlight', 'reveal', 'single'];
 
 /** Slow camera moves on still backgrounds. */
 export const MOTIONS = ['zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'none'];
@@ -229,6 +235,8 @@ export function defaultReel() {
 		text: {
 			font: 'QC Scheherazade',
 			sizePct: 5.6,
+			// Each phrase as large as fits the width (AUTO_FIT); looks turn it on.
+			autoFit: false,
 			color: '#ffffff',
 			lineHeight: 1.75,
 			widthPct: 86,
@@ -260,8 +268,80 @@ export function defaultReel() {
 			reciter: { show: true, text: '', yPct: 90, sizePct: 1.9, color: '#ffffff', opacity: 0.8 },
 			surah: { show: false, text: '', yPct: 10, sizePct: 2.4, color: '#ffffff', opacity: 0.9 }
 		},
+		// The meaning under the Arabic (source.translations): the whole ayah, held while its
+		// screens change, because a phrase of the Arabic rarely matches a phrase of the English.
+		translation: { show: false, sizePct: 2.3, color: '#ffffff', opacity: 0.9, widthPct: 78, gapPct: 1.2 },
 		overlays: []
 	};
+}
+
+/**
+ * Limits of text.autoFit: how much a phrase may grow over text.sizePct, how small a long one may
+ * get, how tall the text block may be (% of the frame), and how far a phrase may be above the
+ * reel's usual size, so the text does not jump between screens.
+ */
+export const AUTO_FIT = { maxGrow: 1.5, minScale: 0.45, maxHeightPct: 46, spread: 1.12 };
+
+/**
+ * Largest scale at which a phrase fits: it grows while it keeps its number of lines; a phrase
+ * that does not fit at its normal size shrinks (wrapping as needed).
+ * @param {(scale: number) => { lines: number; width: number; height: number }} measure Lays the phrase out at a scale.
+ * @param {{ width: number; height: number }} box Space for the text in px.
+ * @returns {number} Scale of the font size.
+ */
+export function fitScale(measure, box) {
+	const inside = (/** @type {{ width: number; height: number }} */ m) => m.width <= box.width + 1 && m.height <= box.height + 1;
+	const normal = measure(1);
+	const grows = inside(normal);
+	const ok = (/** @type {number} */ k) => {
+		const m = measure(k);
+		return inside(m) && (!grows || m.lines <= normal.lines);
+	};
+	let lo = grows ? 1 : AUTO_FIT.minScale;
+	let hi = grows ? AUTO_FIT.maxGrow : 1;
+	if (grows && ok(hi)) return hi;
+	while (hi - lo > 0.01) {
+		const mid = (lo + hi) / 2;
+		if (ok(mid)) lo = mid;
+		else hi = mid;
+	}
+	return Math.round(lo * 1000) / 1000;
+}
+
+/**
+ * Evens out the scales of a reel's screens: short phrases stay near the usual (median) size.
+ * Only ever makes a phrase smaller, so everything still fits.
+ * @param {number[]} scales Scale of each screen.
+ * @returns {number[]} New scales.
+ */
+export function evenScales(scales) {
+	if (!scales.length) return [];
+	const sorted = [...scales].sort((a, b) => a - b);
+	const cap = Math.max(1, sorted[Math.floor((sorted.length - 1) / 2)]) * AUTO_FIT.spread;
+	return scales.map((k) => Math.min(k, cap));
+}
+
+/** Longest translation that stays readable under the Arabic (about five lines); longer ones are left out. */
+export const TRANSLATION_MAX_CHARS = 220;
+
+/**
+ * Screens grouped by ayah, with the translation shown under each group ('' when it is too long).
+ * @param {Record<string, any>} reel Normalized reel.
+ * @returns {Array<{ first: number; last: number; startMs: number; endMs: number; text: string }>} One entry per run of screens of the same ayah.
+ */
+export function translationGroups(reel) {
+	const texts = new Map((reel.source?.translations ?? []).map((/** @type {any} */ x) => [x.ayah, String(x.text ?? '')]));
+	/** @type {Array<{ first: number; last: number; startMs: number; endMs: number; text: string; ayah: number }>} */
+	const groups = [];
+	reel.screens.forEach((/** @type {any} */ screen, /** @type {number} */ i) => {
+		const ayah = screen.ayah ?? screen.words[0]?.ayah;
+		const open = groups[groups.length - 1];
+		if (open && open.ayah === ayah) {
+			open.last = i;
+			open.endMs = screen.endMs;
+		} else groups.push({ first: i, last: i, startMs: screen.startMs, endMs: screen.endMs, ayah, text: texts.get(ayah) ?? '' });
+	});
+	return groups.map(({ ayah: _ayah, ...group }) => ({ ...group, text: group.text.length <= TRANSLATION_MAX_CHARS ? group.text : '' }));
 }
 
 /**
@@ -273,6 +353,12 @@ export const LOOKS = {
 		label: 'Pop (gold glow)',
 		text: { font: 'QC Scheherazade', sizePct: 5.6 },
 		highlight: { style: 'glow', color: '#facc15', scale: 1.12, glow: 16 }
+	},
+	'gold-sweep': {
+		label: 'Gold sweep',
+		text: { font: 'QC Scheherazade Bold', sizePct: 5.6 },
+		highlight: { style: 'sweep', color: '#facc15', scale: 1, glow: 8 },
+		effects: { darken: 0.38, vignette: 0.45 }
 	},
 	'cinematic-word': {
 		label: 'Cinematic one word',
@@ -383,13 +469,6 @@ export const LOOKS = {
 		effects: { darken: 0.3, grade: { ...GRADES.autumn }, vignette: 0.5, lightLeak: { amount: 0.25 } },
 		split: { maxChars: 18 }
 	},
-	'kufi-fun': {
-		label: 'Kufi colour',
-		text: { font: 'QC Reem Kufi Fun', sizePct: 6.2, lineHeight: 1.9 },
-		highlight: { style: 'single', color: '#ffffff', glow: 0, scale: 1 },
-		effects: { darken: 0.4, vignette: 0.5 },
-		split: { maxChars: 0 }
-	},
 	'old-film': {
 		label: 'Old film',
 		text: { font: 'QC Katibeh', sizePct: 6.8, color: '#f5ecd6' },
@@ -437,7 +516,47 @@ function isPlainObject(value) {
  * @returns {Record<string, any>} Complete reel.
  */
 export function normalizeReel(reel) {
-	return deepMerge(defaultReel(), reel ?? {});
+	const next = deepMerge(defaultReel(), reel ?? {});
+	next.text.font = RETIRED_FONTS[next.text.font] ?? next.text.font;
+	return next;
+}
+
+/** @param {any} a @param {any} b @returns {boolean} Same JSON value, whatever the key order. */
+export function sameValue(a, b) {
+	if (Object.is(a, b)) return true;
+	if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
+	if (!isPlainObject(a) || !isPlainObject(b)) return false;
+	const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+	return [...keys].every((k) => sameValue(a[k], b[k]));
+}
+
+/**
+ * Combines two versions of a reel that were edited at the same time (the person in the editor, the
+ * agent over MCP). Each field keeps the side that changed it; when both changed it, `mine` wins.
+ * Arrays (screens, backgrounds, overlays) count as one field.
+ * @param {Record<string, any>} base The version both started from.
+ * @param {Record<string, any>} mine One edited version.
+ * @param {Record<string, any>} theirs The other edited version.
+ * @returns {Record<string, any>} New reel.
+ */
+export function mergeReel(base, mine, theirs) {
+	const merge = (/** @type {any} */ b, /** @type {any} */ m, /** @type {any} */ o) => {
+		if (sameValue(b, m)) return structuredClone(o);
+		if (!isPlainObject(m) || !isPlainObject(o)) return structuredClone(m);
+		/** @type {Record<string, any>} */
+		const out = {};
+		for (const key of new Set([...Object.keys(o), ...Object.keys(m)])) {
+			const value = merge(isPlainObject(b) ? b[key] : undefined, m[key], o[key]);
+			if (value !== undefined) out[key] = value;
+		}
+		return out;
+	};
+	const out = merge(base, mine, theirs);
+	// Screens are built from the split settings: both come from the same side.
+	const from = sameValue(base.screens, mine.screens) && sameValue(base.split?.maxChars, mine.split?.maxChars) ? theirs : mine;
+	if (from.screens) out.screens = structuredClone(from.screens);
+	if (from.split) out.split = { ...out.split, maxChars: from.split.maxChars };
+	return out;
 }
 
 /**
@@ -454,6 +573,7 @@ export function applyLook(reel, name) {
 	// Start each styled section from the defaults so switching looks does not keep stale values.
 	let next = { ...reel };
 	for (const key of ['text', 'highlight', 'effects', 'frame', 'split']) next[key] = defaults[key];
+	next.text = { ...next.text, autoFit: true };
 	next = { ...deepMerge(next, style), look: name };
 	const before = reel.split ?? defaults.split;
 	if (next.screens?.length && (before.maxChars !== next.split.maxChars || before.minShotMs !== next.split.minShotMs))
@@ -713,6 +833,11 @@ export function checkReel(reel) {
 		errors.push('screens run past durationMs');
 	if (reel.durationMs > 60_000)
 		warnings.push(`The reel lasts ${Math.round(reel.durationMs / 1000)} seconds. Reels work best between 15 and 30: make a new reel with fewer ayahs.`);
+	if (reel.translation?.show) {
+		const long = (reel.source?.translations ?? []).filter((/** @type {any} */ x) => String(x.text ?? '').length > TRANSLATION_MAX_CHARS);
+		if (long.length)
+			warnings.push(`The translation of ayah ${long.map((/** @type {any} */ x) => x.ayah).join(', ')} is too long to read under the Arabic, so it is not shown.`);
+	}
 	if (reel.text?.sizePct < 4) warnings.push('The text is under 4% of the height, hard to read on a phone. Raise Size in the Text tab.');
 	return { ok: errors.length === 0, errors, warnings };
 }

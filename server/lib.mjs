@@ -134,6 +134,55 @@ export function validateWordTimings(words, rules) {
 }
 
 /**
+ * Repairs words that look too long only because the aligner counted a silent pause as part of the
+ * word (Husary 2:255: 2.9 s of silence before "wasiʿa"). Uses the voice level of the recording:
+ * a pause at the edge of a long word is cut off, so the highlight waits for the word itself. A
+ * pause with real voice on both sides is left alone: that is usually a repeated word.
+ * @param {(WordTiming | null)[]} words Timings relative to the ayah's file.
+ * @param {Int16Array} pcm Mono samples of the same file.
+ * @param {number} sampleRate Sample rate of `pcm`.
+ * @param {{ maxMedianRatio?: number; minPauseMs?: number; maxTailMs?: number }} [options] Words
+ *   longer than `maxMedianRatio` medians are checked; `maxTailMs`: voice this short on one side of
+ *   the pause is the end (or start) of the neighbouring word.
+ * @returns {(WordTiming | null)[]} New timings (the input is not modified).
+ */
+export function trimPausesInLongWords(words, pcm, sampleRate, options = {}) {
+	const { maxMedianRatio = 4, minPauseMs = 400, maxTailMs = 400 } = options;
+	const medianSpan = median(words.flatMap((w) => (w ? [w.endMs - w.startMs] : [])));
+	const frameMs = 20;
+	const size = Math.round((sampleRate * frameMs) / 1000);
+	/** @type {number[]} */
+	const levels = [];
+	for (let at = 0; at + size <= pcm.length; at += size) {
+		let energy = 0;
+		for (let i = at; i < at + size; i++) energy += pcm[i] * pcm[i];
+		levels.push(Math.sqrt(energy / size));
+	}
+	// Silence: 26 dB under the reciter's usual level in this file.
+	const threshold = ([...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.8)] ?? 0) * 0.05;
+	return words.map((word) => {
+		if (!word || medianSpan <= 0 || word.endMs - word.startMs <= maxMedianRatio * medianSpan) return word;
+		const first = Math.max(0, Math.round(word.startMs / frameMs));
+		const last = Math.min(levels.length, Math.round(word.endMs / frameMs));
+		// The longest silent run inside the word.
+		let pause = { from: 0, to: 0 };
+		for (let i = first; i < last; i++) {
+			if (levels[i] >= threshold) continue;
+			let j = i;
+			while (j < last && levels[j] < threshold) j++;
+			if (j - i > pause.to - pause.from) pause = { from: i, to: j };
+			i = j;
+		}
+		if ((pause.to - pause.from) * frameMs < minPauseMs) return word;
+		const before = (pause.from - first) * frameMs;
+		const after = (last - pause.to) * frameMs;
+		if (before <= maxTailMs && after > before) return { startMs: pause.to * frameMs, endMs: word.endMs };
+		if (after <= maxTailMs && before > after) return { startMs: word.startMs, endMs: pause.from * frameMs };
+		return word;
+	});
+}
+
+/**
  * @typedef {{ ayah: number; offsetMs: number; durationMs: number; words: WordTiming[]; texts?: string[] }} AyahTimeline
  */
 

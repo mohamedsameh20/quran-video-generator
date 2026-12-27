@@ -16,6 +16,7 @@ import {
 	slicePcmWithFades,
 	splitAyahChunks,
 	splitMushafWords,
+	trimPausesInLongWords,
 	validateWordTimings,
 	wavHeader,
 	zoompanExpressions
@@ -90,6 +91,27 @@ describe('mcp lib', () => {
 				durationMs: 20000
 			}).ok
 		).toBe(false);
+	});
+
+	it('cuts a pause out of a long word, but not a repeated word', () => {
+		// 8 kHz: voice, with silence where asked (ms).
+		const recording = (totalMs: number, silent: [number, number][]) =>
+			Int16Array.from({ length: totalMs * 8 }, (_, i) =>
+				silent.some(([a, b]) => i / 8 >= a && i / 8 < b) ? 0 : 8000 * Math.sin(i / 3)
+			);
+		const words = [
+			{ startMs: 0, endMs: 800 },
+			{ startMs: 800, endMs: 1600 },
+			{ startMs: 1600, endMs: 5400 },
+			{ startMs: 5400, endMs: 6200 }
+		];
+		// Like Husary 2:255: the end of the word before, a long pause, then the word.
+		expect(trimPausesInLongWords(words, recording(6200, [[1900, 4800]]), 8000)[2]).toEqual({ startMs: 4800, endMs: 5400 });
+		// The reciter stops after the word.
+		expect(trimPausesInLongWords(words, recording(6200, [[4600, 5400]]), 8000)[2]).toEqual({ startMs: 1600, endMs: 4600 });
+		// Real voice on both sides, or no pause: unchanged.
+		expect(trimPausesInLongWords(words, recording(6200, [[3000, 4000]]), 8000)).toEqual(words);
+		expect(trimPausesInLongWords(words, recording(6200, []), 8000)).toEqual(words);
 	});
 
 	it('rejects missing, overlapping and out-of-range words', () => {

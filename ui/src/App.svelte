@@ -1,8 +1,9 @@
 <script>
 	import { onDestroy, onMount } from 'svelte';
-	import { checkReel } from '../../shared/reel.js';
+	import { checkReel, mergeReel, sameValue } from '../../shared/reel.js';
 	import { api, mediaUrl } from './api.js';
 	import ThemeToggle from './controls/ThemeToggle.svelte';
+	import { History } from './history.js';
 	import MushafPicker from './mushaf/MushafPicker.svelte';
 	import AudioPanel from './panels/AudioPanel.svelte';
 	import EffectsPanel from './panels/EffectsPanel.svelte';
@@ -40,26 +41,36 @@
 		playing = player.playing;
 	});
 
-	// ───── undo (snapshots of the reel, coalesced while a slider moves) ─────
-	/** @type {string[]} */
-	let undoStack = [];
-	/** @type {string[]} */
-	let redoStack = [];
+	// ───── undo (one step per gesture) ─────
+	const past = new History();
 	let lastJson = '';
 	let restoring = false;
+
+	// ───── the version on the server, to combine with changes the agent makes meanwhile ─────
+	/** @type {Record<string, any> | null} */
+	let synced = null;
+	let syncedRev = '';
+	/** Shown for a few seconds after the agent changed the open reel. */
+	let agentNote = $state(false);
+	/** @type {ReturnType<typeof setTimeout> | undefined} */
+	let noteTimer;
 
 	/** @param {string} id */
 	async function open(id) {
 		loadError = '';
 		player.pause();
+		await save();
 		try {
 			const data = await api.project(id);
+			clearTimeout(saveTimer);
 			projectId = id;
 			reel = data.reel;
 			lastJson = JSON.stringify(data.reel);
-			undoStack = [];
-			redoStack = [];
+			synced = data.reel;
+			syncedRev = data.rev;
+			past.reset();
 			saveState = 'saved';
+			agentNote = false;
 			t = 0;
 			exportJob = null;
 			history.replaceState(null, '', `?project=${encodeURIComponent(id)}`);
@@ -82,7 +93,39 @@
 		if (!first || params.has('new')) showNew = true;
 	});
 
-	onDestroy(() => player.destroy());
+	onDestroy(() => {
+		player.destroy();
+		clearInterval(revTimer);
+		clearTimeout(noteTimer);
+	});
+
+	// The agent edits the same reel.json: look for its changes and show them at once.
+	const revTimer = setInterval(async () => {
+		const id = projectId;
+		if (!id || document.hidden || saving || saveState !== 'saved') return;
+		const { rev } = await api.revision(id).catch(() => ({ rev: syncedRev }));
+		if (rev === syncedRev || id !== projectId || saving) return;
+		const data = await api.project(id).catch(() => null);
+		if (data && id === projectId && !saving && data.rev !== syncedRev) adopt(data.reel, data.rev);
+	}, 1500);
+
+	/**
+	 * Takes in a version saved by someone else, keeping the person's own unsaved edits. It is one
+	 * undo step; the autosave below stores the combined reel when it differs from theirs.
+	 * @param {Record<string, any>} theirs @param {string} rev
+	 */
+	function adopt(theirs, rev) {
+		const mine = $state.snapshot(reel);
+		const merged = mergeReel(synced ?? theirs, /** @type {any} */ (mine), theirs);
+		synced = theirs;
+		syncedRev = rev;
+		if (sameValue(merged, mine)) return;
+		past.endStep();
+		reel = merged;
+		agentNote = true;
+		clearTimeout(noteTimer);
+		noteTimer = setTimeout(() => (agentNote = false), 6000);
+	}
 
 	// Player follows the reel (audio source, fades, bed).
 	$effect(() => {
@@ -92,40 +135,64 @@
 	// Autosave and undo history after edits settle.
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let saveTimer;
+	/** @type {Promise<void> | null} */
+	let saving = null;
 	$effect(() => {
 		if (!snapshot) return;
 		const json = JSON.stringify(snapshot);
 		if (json === lastJson) return;
-		if (!restoring) {
-			undoStack.push(lastJson);
-			if (undoStack.length > 200) undoStack.shift();
-			redoStack = [];
-		}
+		if (!restoring) past.record(lastJson);
 		restoring = false;
 		lastJson = json;
-		saveState = 'unsaved';
 		clearTimeout(saveTimer);
-		const id = projectId;
-		saveTimer = setTimeout(async () => {
-			saveState = 'saving';
-			try {
-				await api.save(id, JSON.parse(json));
-				if (id === projectId && json === lastJson) saveState = 'saved';
-			} catch {
-				saveState = 'error';
-			}
-		}, 600);
+		if (sameValue(snapshot, synced)) {
+			if (!saving) saveState = 'saved';
+			return;
+		}
+		saveState = 'unsaved';
+		saveTimer = setTimeout(save, 600);
 	});
+
+	/** Saves the reel now if it has unsaved edits; when the agent changed it meanwhile, both are kept. */
+	async function save() {
+		clearTimeout(saveTimer);
+		while (saving) await saving;
+		if (!projectId || !reel || sameValue($state.snapshot(reel), synced)) return;
+		saving = store();
+		await saving;
+		saving = null;
+	}
+
+	async function store() {
+		const id = projectId;
+		saveState = 'saving';
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const sent = /** @type {Record<string, any>} */ ($state.snapshot(reel));
+			try {
+				const saved = await api.save(id, sent, syncedRev);
+				synced = saved.reel;
+				syncedRev = saved.rev;
+				const same = sameValue($state.snapshot(reel), synced);
+				saveState = same ? 'saved' : 'unsaved';
+				clearTimeout(saveTimer);
+				if (!same) saveTimer = setTimeout(save, 600); // edited again while saving
+				return;
+			} catch (e) {
+				const { status, body } = /** @type {any} */ (e);
+				if (status !== 409 || !body?.reel) break;
+				adopt(body.reel, body.rev);
+			}
+		}
+		saveState = 'error';
+	}
 
 	/** @param {'undo' | 'redo'} direction */
 	function step(direction) {
-		const from = direction === 'undo' ? undoStack : redoStack;
-		const to = direction === 'undo' ? redoStack : undoStack;
-		const previous = from.pop();
-		if (!previous || !reel) return;
-		to.push(lastJson);
+		if (!reel) return;
+		const target = past.step(direction, lastJson);
+		if (target === null) return;
 		restoring = true;
-		reel = JSON.parse(previous);
+		reel = JSON.parse(target);
 	}
 
 	/** @param {KeyboardEvent} e */
@@ -149,7 +216,8 @@
 
 	async function startExport() {
 		if (!projectId) return;
-		await flushSave();
+		await save();
+		if (saveState === 'error') return; // the export reads the saved reel
 		const { job } = await api.render(projectId);
 		exportJob = job;
 		while (exportJob && ['queued', 'running'].includes(exportJob.status)) {
@@ -159,13 +227,6 @@
 			videoVersion = Date.now();
 			refreshProjects();
 		}
-	}
-
-	async function flushSave() {
-		if (saveState === 'saved' || !snapshot) return;
-		clearTimeout(saveTimer);
-		await api.save(projectId, snapshot);
-		saveState = 'saved';
 	}
 
 	/** @param {string} id */
@@ -178,7 +239,7 @@
 	const fmt = (/** @type {number} */ ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms / 1000) % 60)).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdowncapture={() => past.press()} onpointerup={() => past.release()} onpointercancel={() => past.release()} />
 
 <div class="app">
 	<header>
@@ -200,6 +261,7 @@
 		</button>
 		<div class="spacer"></div>
 		{#if reel}
+			{#if agentNote}<span class="note" role="status">The agent changed this reel. Undo takes it back.</span>{/if}
 			<span class="save {saveState}" aria-live="polite">{saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving' : saveState === 'error' ? 'Not saved: the server stopped. Run npm run up.' : 'Editing'}</span>
 			<button class="icon ghost" onclick={() => step('undo')} title="Undo (Ctrl+Z)" aria-label="Undo">
 				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 7H5V3M5 7a8 8 0 1 1-1.4 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
@@ -331,6 +393,11 @@
 		color: var(--faint);
 		font-size: 12.5px;
 		margin-right: 4px;
+	}
+	.note {
+		margin-right: 8px;
+		font-size: 12.5px;
+		color: var(--accent);
 	}
 	.save.saving {
 		color: var(--muted);

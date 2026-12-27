@@ -38,7 +38,7 @@ editor and export an MP4. Everything runs on your machine. No paid APIs.
   generated.
 - **Your agent does the first cut**: it searches and reviews photos (nature and calm objects only,
   never people), picks a look, checks the frames are readable and hands the reel back to you.
-- **A full editor**: 32 Quran fonts, 7 highlight styles, 21 looks, particles and light effects,
+- **A full editor**: 31 Quran fonts, 8 highlight styles, 21 looks, particles and light effects,
   recorded nature sounds and reverbs, undo, light and dark themes.
 - **The export matches the preview**: the same renderer draws both, frame by frame, in Chromium.
 
@@ -111,7 +111,7 @@ agent learns your taste.
 | Tab | What you change |
 | --- | --- |
 | Look | 21 looks that set font, highlight, colours, grade and effects in one click |
-| Text | 32 fonts in groups (Naskh, Mushaf, Kufi, Ruqaa, Nastaliq, Display, Modern), size, position, colour, shadow, phrase length, labels |
+| Text | 31 fonts in groups (Naskh, Mushaf, Kufi, Ruqaa, Nastaliq, Display, Modern), size with auto-fit, position, colour, shadow, phrase length, the translation under the Arabic, labels |
 | Highlight | none, colour, glow, karaoke, spotlight, reveal, one word |
 | Picture | shots and camera moves, grade, darken, vignette, grain, blur, frame |
 | Effects | dust, snow, rain, bokeh, fireflies, stars, leaves, embers, bubbles; light leak, sun rays, glow, mist; flicker, cinema bars |

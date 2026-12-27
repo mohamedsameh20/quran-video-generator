@@ -15,6 +15,7 @@ import {
 	quranAlignToWords,
 	slicePcmWithFades,
 	splitMushafWords,
+	trimPausesInLongWords,
 	validateWordTimings,
 	wavHeader
 } from './lib.mjs';
@@ -409,13 +410,41 @@ export async function loadQuranAlign(reciter) {
 		await run('unzip', ['-o', '-q', zip.path, `${alias.file}.json`, 'LICENSE', '-d', dir]);
 	}
 	if (!quranAlignCache.has(alias.file)) {
-		quranAlignCache.set(alias.file, JSON.parse(await readFile(jsonPath, 'utf8')));
+		// The As-Sudais file starts with the aligner's crash log; its data follows on its own line.
+		const raw = await readFile(jsonPath, 'utf8');
+		quranAlignCache.set(alias.file, JSON.parse(raw.slice(Math.max(0, raw.search(/^\[/m)))));
 	}
 	return {
 		rows: quranAlignCache.get(alias.file) ?? [],
 		offsetMs: alias.offsetMs,
 		file: alias.file
 	};
+}
+
+/**
+ * Validated quran-align timings of one ayah. A word far longer than the others is refused, except
+ * when the recording explains it: a pause counted as part of the word is cut off, and a long word
+ * in an ayah without repeated words is a real elongation. When the reciter repeats a phrase, the
+ * aligner puts the repetition inside one word: those ayahs stay refused.
+ * @param {{ segments: number[][]; stats?: { insertions?: number } }} row quran-align row.
+ * @param {number} wordCount Displayed words.
+ * @param {number} offsetMs Offset of the timing file.
+ * @param {import('./lib.mjs').WordTimingRules} rules Validation rules.
+ * @param {string} audioPath The ayah's recording (read only when a word looks too long).
+ */
+async function quranAlignTimings(row, wordCount, offsetMs, rules, audioPath) {
+	let timings = quranAlignToWords(row.segments, wordCount, offsetMs);
+	let validation = validateWordTimings(timings, rules);
+	const relaxed = { ...rules, maxMedianRatio: Infinity };
+	if (validation.ok || !validateWordTimings(timings, relaxed).ok) return { timings, validation };
+	const rate = 8000;
+	const { stdout } = await run('ffmpeg', ['-v', 'error', '-i', audioPath, '-f', 's16le', '-ac', '1', '-ar', String(rate), '-']);
+	const pcm = new Int16Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + (stdout.length & ~1)));
+	timings = trimPausesInLongWords(timings, pcm, rate);
+	const repeats = (row.stats?.insertions ?? 0) > 0;
+	validation = validateWordTimings(timings, repeats ? rules : relaxed);
+	if (!validation.ok && repeats) validation.errors.push('the reciter repeats part of this ayah');
+	return { timings, validation };
 }
 
 /**
@@ -484,9 +513,8 @@ export async function getWordTimings(args) {
 		let accepted = null;
 		const row = quranAlign?.rows.find((r) => r.surah === args.surah && r.ayah === entry.ayah);
 		if (provider !== 'zipformer') {
-			if (row && quranAlign) {
-				const timings = quranAlignToWords(row.segments, display.length, quranAlign.offsetMs);
-				const validation = validateWordTimings(timings, rules);
+			if (row && quranAlign && Array.isArray(row.segments)) {
+				const { timings, validation } = await quranAlignTimings(row, display.length, quranAlign.offsetMs, rules, entry.source_path);
 				attempts.push({ provider: `quran-align:${quranAlign.file}`, ...validation });
 				if (validation.ok)
 					accepted = { provider: `quran-align:${quranAlign.file}`, timings, validation };
@@ -494,7 +522,7 @@ export async function getWordTimings(args) {
 				attempts.push({
 					provider: 'quran-align',
 					ok: false,
-					errors: ['reciter not covered by quran-align']
+					errors: [quranAlign ? 'no quran-align timing for this ayah' : 'reciter not covered by quran-align']
 				});
 			}
 		}
